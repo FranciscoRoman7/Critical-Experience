@@ -1,0 +1,17 @@
+body.lobby { min-height: 100vh; background: radial-gradient(ellipse 80% 50% at 20% 105%, rgba(244, 176, 74, 0.16), transparent 60%), var(--night); }
+.lobby-main { max-width: 620px; margin: 0 auto; padding: 9vh 24px 60px; display: flex; flex-direction: column; gap: 36px; }
+.lobby-hero h1 { font: italic 700 clamp(56px, 10vw, 96px)/0.95 var(--serif); color: var(--ember); margin: 0 0 12px; letter-spacing: -0.01em; }
+.lobby-hero p { font: 400 21px/1.4 var(--serif); margin: 0; max-width: 32ch; }
+.lobby-block h2 { font: 400 24px var(--serif); margin: 0 0 12px; }
+.row-form { display: flex; gap: 8px; }
+.stack-form { display: flex; flex-direction: column; gap: 14px; }
+.row-buttons { display: flex; gap: 8px; }
+fieldset.create { border: 1px solid var(--line); border-radius: var(--r-m); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; margin: 0; }
+fieldset.create legend { padding: 0 6px; color: var(--parchment-dim); }
+fieldset.create .btn { align-self: flex-start; }
+#campaign-list { display: flex; flex-direction: column; gap: 2px; }
+#campaign-list a { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: var(--r-s); color: var(--parchment); text-decoration: none; }
+#campaign-list a:hover { background: var(--stone); }
+#campaign-list a span { color: var(--parchment-dim); font-size: 13px; }
+.created { border: 1px solid var(--ember); border-radius: var(--r-m); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+code { background: var(--stone); padding: 1px 5px; border-radius: 3px; }

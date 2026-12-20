@@ -1,0 +1,12 @@
+# Alternativa con Docker Desktop (no hace falta si usas iniciar.bat).
+services:
+  hoguera:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data
+    env_file:
+      - path: .env
+        required: false

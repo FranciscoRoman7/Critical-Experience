@@ -1,0 +1,288 @@
+// Hoguera — tablero virtual autoalojado para partidas de rol.
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import multer from 'multer';
+import { Server } from 'socket.io';
+import {
+  initSecret, hashPassword, verifyPassword, signToken, verifyToken,
+  isBlocked, registerFailure, clearFailures, loadAdminPassword,
+} from './auth.js';
+import { Store } from './store.js';
+import { attachRealtime, colorFor } from './realtime.js';
+import { uid } from './model.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+loadEnvFile(path.join(ROOT, '.env'));
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '0.0.0.0';
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
+const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB || 250);
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+initSecret(DATA_DIR);
+const ADMIN_PASSWORD = loadAdminPassword(DATA_DIR);
+const store = new Store(DATA_DIR);
+const loaded = store.loadAll();
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
+const server = http.createServer(app);
+const io = new Server(server, { maxHttpBufferSize: 5e6, pingTimeout: 30000 });
+const realtime = attachRealtime(io, store);
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+});
+
+// ---------- Archivos estáticos ----------
+const pub = path.join(ROOT, 'public');
+const nm = path.join(ROOT, 'node_modules');
+app.use('/static', express.static(pub)); // sin caché larga: tras actualizar, los navegadores cogen el código nuevo
+app.get('/vendor/konva.min.js', (req, res) => res.sendFile(path.join(nm, 'konva', 'konva.min.js')));
+app.use('/fonts/alegreya', express.static(path.join(nm, '@fontsource', 'alegreya', 'files'), { maxAge: '30d' }));
+app.use('/fonts/alegreya-sans', express.static(path.join(nm, '@fontsource', 'alegreya-sans', 'files'), { maxAge: '30d' }));
+app.get('/', (req, res) => res.sendFile(path.join(pub, 'index.html')));
+app.get('/c/:cid', (req, res) => {
+  if (!store.get(req.params.cid)) return res.status(404).sendFile(path.join(pub, 'index.html'));
+  res.sendFile(path.join(pub, 'table.html'));
+});
+
+// ---------- Autenticación ----------
+const cookieName = (cid) => `hoguera_${cid}`;
+
+function readCookie(req, name) {
+  const header = req.headers.cookie || '';
+  for (const part of header.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return null;
+}
+
+function auth(req, cid) {
+  const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const token = bearer || readCookie(req, cookieName(cid));
+  const payload = verifyToken(token);
+  return payload && payload.cid === cid ? payload : null;
+}
+
+const requireDM = (req, res, next) => {
+  const a = auth(req, req.params.cid);
+  if (!a || a.role !== 'dm') return res.status(403).json({ error: 'Solo el DM puede hacer eso' });
+  req.user = a;
+  next();
+};
+
+app.use('/api', express.json({ limit: '60mb' }));
+
+app.post('/api/campaigns', (req, res) => {
+  const ip = req.ip;
+  if (isBlocked(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
+  const { adminPassword, name, playerPassword, dmPassword } = req.body || {};
+  if (adminPassword !== ADMIN_PASSWORD) {
+    registerFailure(ip);
+    return res.status(403).json({ error: 'La contraseña de administrador no es correcta' });
+  }
+  clearFailures(ip);
+  if (!playerPassword || !dmPassword || String(playerPassword).length < 3 || String(dmPassword).length < 3) {
+    return res.status(400).json({ error: 'Las contraseñas deben tener al menos 3 caracteres' });
+  }
+  if (playerPassword === dmPassword) return res.status(400).json({ error: 'La contraseña del DM tiene que ser distinta de la de jugadores' });
+  const c = store.create({ name: String(name || '').slice(0, 100), playerHash: hashPassword(playerPassword), dmHash: hashPassword(dmPassword) });
+  res.json({ id: c.id, url: `/c/${c.id}` });
+});
+
+app.post('/api/admin/campaigns', (req, res) => {
+  const ip = req.ip;
+  if (isBlocked(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
+  if (req.body?.adminPassword !== ADMIN_PASSWORD) {
+    registerFailure(ip);
+    return res.status(403).json({ error: 'La contraseña de administrador no es correcta' });
+  }
+  res.json({ campaigns: store.list().sort((a, b) => b.updatedAt - a.updatedAt) });
+});
+
+app.get('/api/c/:cid/info', (req, res) => {
+  const c = store.get(req.params.cid);
+  if (!c) return res.status(404).json({ error: 'No existe esa mesa' });
+  res.json({ id: c.id, name: c.name });
+});
+
+app.post('/api/c/:cid/join', (req, res) => {
+  const ip = req.ip;
+  const c = store.get(req.params.cid);
+  if (!c) return res.status(404).json({ error: 'No existe esa mesa' });
+  if (isBlocked(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
+  const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  const password = String(req.body?.password || '');
+  if (!name) return res.status(400).json({ error: 'Escribe tu nombre' });
+  let role = null;
+  if (verifyPassword(password, c.auth.dm)) role = 'dm';
+  else if (verifyPassword(password, c.auth.player)) role = 'player';
+  if (!role) {
+    registerFailure(ip);
+    return res.status(403).json({ error: 'Contraseña incorrecta' });
+  }
+  clearFailures(ip);
+  const token = signToken({ cid: c.id, role, name });
+  const secure = req.secure ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${cookieName(c.id)}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}${secure}`);
+  res.json({ token, role, name, color: colorFor(name) });
+});
+
+app.get('/api/c/:cid/me', (req, res) => {
+  const a = auth(req, req.params.cid);
+  if (!a) return res.status(401).json({ error: 'Sesión caducada' });
+  // Renueva la cookie (útil si el token venía del almacenamiento local).
+  const token = signToken({ cid: a.cid, role: a.role, name: a.name });
+  res.setHeader('Set-Cookie', `${cookieName(a.cid)}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`);
+  res.json({ role: a.role, name: a.name, token });
+});
+
+app.post('/api/c/:cid/password', requireDM, (req, res) => {
+  const c = store.get(req.params.cid);
+  const { playerPassword, dmPassword } = req.body || {};
+  if (playerPassword && String(playerPassword).length < 3) return res.status(400).json({ error: 'Mínimo 3 caracteres' });
+  if (dmPassword && String(dmPassword).length < 3) return res.status(400).json({ error: 'Mínimo 3 caracteres' });
+  const nextPlayer = playerPassword || null;
+  const nextDm = dmPassword || null;
+  if (nextPlayer && nextDm && nextPlayer === nextDm) return res.status(400).json({ error: 'Deben ser distintas' });
+  if (nextPlayer && verifyPassword(nextPlayer, c.auth.dm)) return res.status(400).json({ error: 'Esa es la contraseña del DM' });
+  if (nextDm && verifyPassword(nextDm, c.auth.player)) return res.status(400).json({ error: 'Esa es la contraseña de jugadores' });
+  if (nextPlayer) c.auth.player = hashPassword(nextPlayer);
+  if (nextDm) c.auth.dm = hashPassword(nextDm);
+  store.saveNow(c.id);
+  res.json({ ok: true });
+});
+
+// ---------- Archivos de la campaña ----------
+const TYPE_BY_MIME = (mime) => {
+  if (/^image\/(png|jpe?g|gif|webp|avif|svg\+xml)$/.test(mime)) return 'image';
+  if (/^audio\//.test(mime)) return 'audio';
+  if (mime === 'application/pdf') return 'pdf';
+  return null;
+};
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      const dir = store.assetsDir(req.params.cid);
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (req, file, cb) => {
+      const ext = (path.extname(file.originalname || '').toLowerCase().match(/^\.[a-z0-9]{1,5}$/) || [''])[0];
+      cb(null, `${uid()}${ext}`);
+    },
+  }),
+  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 50 },
+  fileFilter: (req, file, cb) => cb(null, !!TYPE_BY_MIME(file.mimetype)),
+});
+
+function fixName(name) {
+  // Multer entrega el nombre en latin1; se recupera el UTF-8 (tildes, ñ).
+  try {
+    const utf = Buffer.from(name, 'latin1').toString('utf8');
+    return utf.includes('\uFFFD') ? name : utf;
+  } catch {
+    return name;
+  }
+}
+
+app.post('/api/c/:cid/assets', requireDM, upload.array('files', 50), (req, res) => {
+  const c = store.get(req.params.cid);
+  const folder = String(req.body?.folder || '').slice(0, 60);
+  const added = (req.files || []).map((f) => ({
+    id: uid(),
+    name: fixName(f.originalname).replace(/\.[^.]+$/, '').slice(0, 120) || 'archivo',
+    type: TYPE_BY_MIME(f.mimetype),
+    mime: f.mimetype,
+    file: f.filename,
+    size: f.size,
+    folder,
+    createdAt: Date.now(),
+  }));
+  c.assets.push(...added);
+  store.touch(c.id);
+  realtime.push(c, ['assets']);
+  res.json({ assets: added, rejected: Math.max(0, (Number(req.headers['x-file-count']) || added.length) - added.length) });
+});
+
+app.get('/files/:cid/:file', (req, res) => {
+  const { cid, file } = req.params;
+  if (!auth(req, cid)) return res.status(401).send('Necesitas entrar en la mesa');
+  if (!/^[a-zA-Z0-9._-]{1,120}$/.test(file)) return res.status(400).end();
+  const full = path.join(store.assetsDir(cid), file);
+  if (!fs.existsSync(full)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.sendFile(full);
+});
+
+// ---------- Exportar / importar sesiones ----------
+app.get('/api/c/:cid/export', requireDM, (req, res) => {
+  const c = store.get(req.params.cid);
+  const { auth: _a, ...state } = c;
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  res.setHeader('Content-Disposition', `attachment; filename="hoguera-${c.id}-${stamp}.json"`);
+  res.json({ meta: { label: c.name, exportedAt: Date.now() }, state });
+});
+
+app.get('/api/c/:cid/snapshots/:sid/download', requireDM, async (req, res) => {
+  const snap = await store.readSnapshot(req.params.cid, req.params.sid);
+  if (!snap) return res.status(404).end();
+  res.setHeader('Content-Disposition', `attachment; filename="hoguera-${req.params.sid}.json"`);
+  res.json(snap);
+});
+
+app.post('/api/c/:cid/import', requireDM, async (req, res) => {
+  try {
+    const meta = await store.importSnapshot(req.params.cid, req.body);
+    res.json({ ok: true, meta });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.use((err, req, res, _next) => {
+  if (err?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: `Archivo demasiado grande (máximo ${MAX_UPLOAD_MB} MB)` });
+  console.error(err);
+  res.status(500).json({ error: 'Error del servidor' });
+});
+
+// ---------- Configuración desde .env (PUERTO, contraseña de admin…) ----------
+function loadEnvFile(file) {
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = /^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
+    if (!m || line.trim().startsWith('#')) continue;
+    const value = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    if (process.env[m[1]] === undefined) process.env[m[1]] = value;
+  }
+}
+
+// ---------- Arranque y cierre ordenado ----------
+server.listen(PORT, HOST, () => {
+  console.log('');
+  console.log('  Hoguera está encendida');
+  console.log(`  · Dirección:   http://localhost:${PORT}`);
+  console.log(`  · Datos en:    ${DATA_DIR}`);
+  console.log(`  · Campañas:    ${loaded}`);
+  console.log(`  · Contraseña de administrador (para crear campañas): ${process.env.ADMIN_PASSWORD ? '(la de ADMIN_PASSWORD)' : ADMIN_PASSWORD}`);
+  console.log('');
+});
+
+function shutdown() {
+  console.log('Guardando campañas antes de cerrar…');
+  store.flushAll();
+  process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+process.on('SIGBREAK', shutdown); // Ctrl+Break en Windows

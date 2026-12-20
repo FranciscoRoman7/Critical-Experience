@@ -1,0 +1,120 @@
+// Prueba de extremo a extremo: lo privado del DM no llega nunca al navegador de un jugador.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { io } from 'socket.io-client';
+
+const PORT = 3400 + Math.floor(Math.random() * 500);
+const BASE = `http://127.0.0.1:${PORT}`;
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'hoguera-test-'));
+let server;
+
+const post = async (url, body, token) => {
+  const res = await fetch(BASE + url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+};
+const connect = (token) => new Promise((resolve, reject) => {
+  const s = io(BASE, { auth: { token }, transports: ['websocket'], forceNew: true });
+  const received = [];
+  s.onAny((ev, data) => received.push({ ev, data }));
+  s.once('init', (init) => resolve({ s, init, received }));
+  s.once('connect_error', reject);
+});
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test.before(async () => {
+  server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, ADMIN_PASSWORD: 'admin-test', HOST: '127.0.0.1' }, stdio: 'pipe' });
+  for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/'); return; } catch { await wait(100); } }
+  throw new Error('El servidor no arrancó');
+});
+test.after(() => { server.kill(); fs.rmSync(DATA, { recursive: true, force: true }); });
+
+test('flujo completo con filtrado por rol', async () => {
+  assert.equal((await post('/api/campaigns', { adminPassword: 'mal', name: 'X', playerPassword: 'abc', dmPassword: 'def' })).status, 403);
+  const { data: created } = await post('/api/campaigns', { adminPassword: 'admin-test', name: 'Reino de prueba', playerPassword: 'jugar', dmPassword: 'dirigir' });
+  assert.ok(created.id);
+  const cid = created.id;
+
+  assert.equal((await post(`/api/c/${cid}/join`, { name: 'Ana', password: 'nope' })).status, 403);
+  const dmJoin = await post(`/api/c/${cid}/join`, { name: 'Fran', password: 'dirigir' });
+  const plJoin = await post(`/api/c/${cid}/join`, { name: 'Ana', password: 'jugar' });
+  assert.equal(dmJoin.data.role, 'dm');
+  assert.equal(plJoin.data.role, 'player');
+
+  const dm = await connect(dmJoin.data.token);
+  const pl = await connect(plJoin.data.token);
+
+  // El jugador no recibe narrativa, biblioteca ni ajustes privados.
+  assert.ok(dm.init.state.narrative);
+  assert.equal(pl.init.state.narrative, undefined);
+  assert.equal(pl.init.state.assets, undefined);
+  assert.equal(pl.init.state.scenes.length, 1);
+  const sceneId = dm.init.state.activeSceneId;
+
+  // Objeto oculto: el DM lo tiene, el jugador nunca lo recibe.
+  dm.s.emit('item:add', { sceneId, item: { id: 'secreto-0001', kind: 'text', layer: 'text', text: 'El mayordomo es el cambiaformas', hidden: true } });
+  dm.s.emit('item:add', { sceneId, item: { id: 'visible-0001', kind: 'text', layer: 'text', text: 'Salón', hidden: false } });
+  await wait(150);
+  const plText = JSON.stringify(pl.received);
+  assert.ok(!plText.includes('cambiaformas'), 'el jugador recibió un objeto oculto');
+  assert.ok(plText.includes('Salón'));
+
+  // Al revelarlo, le llega; al ocultarlo, se le borra.
+  dm.s.emit('item:update', { sceneId, id: 'secreto-0001', patch: { hidden: false } });
+  await wait(100);
+  assert.ok(JSON.stringify(pl.received).includes('cambiaformas'));
+  dm.s.emit('item:update', { sceneId, id: 'secreto-0001', patch: { hidden: true } });
+  await wait(100);
+  assert.ok(pl.received.some((r) => r.ev === 'item:remove' && r.data.ids.includes('secreto-0001')));
+
+  // Narrativa: el jugador no recibe nada aunque el DM la edite.
+  pl.received.length = 0;
+  const narrative = dm.init.state.narrative;
+  narrative.sessions[0].acts[0].blocks.push({ id: 'b1', title: 'Cena', when: 'Al entrar', text: 'Te sientas a la mesa larga' });
+  dm.s.emit('narrative:set', { narrative });
+  await wait(100);
+  assert.ok(!JSON.stringify(pl.received).includes('mesa larga'));
+
+  // Un jugador no puede hacer cosas de DM.
+  pl.s.emit('scene:create', { name: 'Hack' }, () => {});
+  pl.s.emit('fog:update', { sceneId, patch: { enabled: false } });
+  pl.s.emit('item:update', { sceneId, id: 'visible-0001', patch: { text: 'cambiado' } });
+  await wait(100);
+  dm.s.emit('snapshot:list', {}, () => {});
+  const dmState = await new Promise((r) => { const s2 = io(BASE, { auth: { token: dmJoin.data.token }, transports: ['websocket'], forceNew: true }); s2.once('init', (i) => { s2.close(); r(i.state); }); });
+  assert.equal(dmState.scenes.length, 1);
+  assert.equal(dmState.scenes[0].fog.enabled, true);
+  assert.equal(dmState.scenes[0].items.find((i) => i.id === 'visible-0001').text, 'Salón');
+
+  // Tirada oculta del DM: el jugador no la ve. La del jugador, el DM sí.
+  pl.received.length = 0;
+  dm.s.emit('dice:roll', { expr: '1d20+5 # tirada secreta', private: true });
+  pl.s.emit('dice:roll', { expr: '2d6' });
+  await wait(150);
+  assert.ok(!JSON.stringify(pl.received).includes('tirada secreta'));
+  assert.ok(dm.received.some((r) => r.ev === 'chat' && r.data.from === 'Ana'));
+
+  // Documento sin compartir: invisible. Al enseñarlo: llega.
+  const res = await new Promise((r) => dm.s.emit('handout:create', { title: 'Carta del barón', text: 'Nos vemos a medianoche' }, r));
+  await wait(80);
+  assert.ok(!JSON.stringify(pl.received).includes('medianoche'));
+  dm.s.emit('handout:show', { id: res.id, to: 'all' });
+  await wait(100);
+  assert.ok(JSON.stringify(pl.received).includes('medianoche'));
+
+  // Guardado: una instantánea con nombre aparece en la lista.
+  const snap = await new Promise((r) => dm.s.emit('snapshot:create', { label: 'Fin partida 1' }, r));
+  assert.ok(snap.ok);
+  const list = await new Promise((r) => dm.s.emit('snapshot:list', {}, r));
+  assert.ok(list.list.some((s) => s.label === 'Fin partida 1'));
+
+  // Archivos: sin sesión no se puede descargar nada.
+  const files = await fetch(`${BASE}/files/${cid}/loquesea.png`);
+  assert.equal(files.status, 401);
+
+  dm.s.close();
+  pl.s.close();
+});

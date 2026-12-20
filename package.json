@@ -1,0 +1,28 @@
+{
+  "name": "hoguera",
+  "version": "1.0.0",
+  "description": "Tablero virtual autoalojado para partidas de rol",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test",
+    "icons": "node scripts/build-icons.mjs"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@fontsource/alegreya": "^5.3.1",
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "express": "^5.3.0",
+    "konva": "^10.14.0",
+    "multer": "^2.5.0",
+    "socket.io": "^4.8.4"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "lucide-static": "^1.94.0",
+    "socket.io-client": "^4.8.4"
+  }
+}

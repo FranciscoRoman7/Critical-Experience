@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hoguera</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script src="/vendor/konva.min.js" defer></script>
+  <script type="module" src="/static/js/table.js"></script>
+</head>
+<body class="table">
+  <div id="join" hidden></div>
+  <div id="app" hidden>
+    <header id="topbar"></header>
+    <main id="main">
+      <nav id="toolbar" aria-label="Herramientas"></nav>
+      <section id="board-wrap" aria-label="Tablero">
+        <div id="board"></div>
+        <div id="tool-options" hidden></div>
+        <div id="inspector" hidden></div>
+      </section>
+      <aside id="sidebar"></aside>
+    </main>
+  </div>
+  <div id="viewer" hidden></div>
+</body>
+</html>
