@@ -1,5 +1,6 @@
 // Ajustes: permisos, contraseñas, sesiones guardadas y atajos.
 import { h, icon, toast, confirmBox, fmtDate, fmtSize, debounce, fill } from '../util.js';
+import { openInvite } from './invite.js';
 
 const SHORTCUTS = [
   ['V', 'Seleccionar y mover'], ['R', 'Medir'], ['D', 'Dibujar'], ['P', 'Señalar'], ['F', 'Niebla (DM)'], ['T', 'Texto (DM)'],
@@ -54,7 +55,6 @@ export function createSettingsPanel(app) {
       return;
     }
     const p = app.s.settings.permissions;
-    const link = `${location.origin}/c/${app.cid}`;
     const newSnapLabel = h('input.input', { placeholder: 'Nombre (ej.: Final de la partida 3)', maxlength: 120 });
     const importInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: async () => {
       const file = importInput.files[0];
@@ -86,9 +86,9 @@ export function createSettingsPanel(app) {
         h('a.btn.small.ghost', { href: `/api/c/${encodeURIComponent(app.cid)}/export`, download: '' }, icon('download', 14), 'Exportar estado actual'),
         importInput),
 
-      h('h3', 'Enlace para tus jugadores'),
-      h('div.inline', h('input.input', { value: link, readonly: true, onfocus: (e) => e.target.select() }),
-        h('button.btn.small', { onclick: () => navigator.clipboard?.writeText(link).then(() => toast('Enlace copiado', 'info', 1500)) }, icon('link', 14), 'Copiar')),
+      h('h3', 'Invitar a tus jugadores'),
+      h('p.hint', 'El código de la mesa, el enlace público y la dirección de tu servidor.'),
+      h('button.btn.small.primary', { onclick: () => openInvite(app) }, icon('user-plus', 14), 'Invitar a la mesa'),
 
       h('h3', 'Qué pueden hacer los jugadores'),
       h('label.field', h('span', 'Mover fichas'), h('select.input', { value: p.moveTokens, onchange: (e) => app.send('settings:set', { patch: { permissions: { moveTokens: e.target.value } } }) },

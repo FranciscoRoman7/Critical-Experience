@@ -239,6 +239,16 @@ body.preview-player #board-wrap::before { content: 'Vista de jugador'; position:
 .insp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .insp-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
+/* ---------- Invitar ---------- */
+.invite-slot { display: flex; }
+.invite-btn { border-color: rgba(244, 176, 74, 0.55); }
+.invite-btn .ico { color: var(--ember); }
+.invite { display: flex; flex-direction: column; gap: 14px; }
+.invite-label { display: block; font-size: 13px; color: var(--parchment-dim); margin-bottom: 4px; }
+.code-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: var(--night); border: 1px solid var(--line); }
+.code { font: 700 26px/1.1 var(--sans); letter-spacing: 0.08em; color: var(--ember); flex: 1; user-select: all; overflow-wrap: anywhere; }
+.invite-public summary { cursor: pointer; color: var(--parchment-dim); font-size: 14px; margin-bottom: 8px; }
+
 /* ---------- Llamada ---------- */
 .call-controls { display: flex; align-items: center; }
 .call-join { gap: 7px; border-color: rgba(127, 191, 138, 0.5); color: var(--parchment); }

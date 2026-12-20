@@ -88,7 +88,7 @@ const requireDM = (req, res, next) => {
 app.use('/api', express.json({ limit: '60mb' }));
 
 app.post('/api/campaigns', (req, res) => {
-  const ip = req.ip;
+  const ip = clientIp(req);
   if (isBlocked(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
   const { adminPassword, name, playerPassword, dmPassword } = req.body || {};
   if (adminPassword !== ADMIN_PASSWORD) {
@@ -105,13 +105,50 @@ app.post('/api/campaigns', (req, res) => {
 });
 
 app.post('/api/admin/campaigns', (req, res) => {
-  const ip = req.ip;
+  const ip = clientIp(req);
   if (isBlocked(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
   if (req.body?.adminPassword !== ADMIN_PASSWORD) {
     registerFailure(ip);
     return res.status(403).json({ error: 'La contraseña de administrador no es correcta' });
   }
   res.json({ campaigns: store.list().sort((a, b) => b.updatedAt - a.updatedAt) });
+});
+
+// IP real de quien conecta. Detrás de Tailscale Funnel, Cloudflare Tunnel o Caddy en el mismo
+// equipo, todas las peticiones llegan desde 127.0.0.1: el proxy añade la IP real al final de
+// X-Forwarded-For. Solo se lee esa cabecera si la conexión viene del propio equipo.
+function clientIp(req) {
+  const remote = req.socket?.remoteAddress || '';
+  const local = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+  const xff = req.headers['x-forwarded-for'];
+  if (local && typeof xff === 'string' && xff.trim()) return xff.split(',').pop().trim();
+  return req.ip || remote;
+}
+
+// ---------- Dirección pública (la que se da a los jugadores) ----------
+const SERVER_CFG = path.join(DATA_DIR, 'server.json');
+let serverCfg = {};
+try { serverCfg = JSON.parse(fs.readFileSync(SERVER_CFG, 'utf8')); } catch { serverCfg = {}; }
+const publicUrl = () => serverCfg.publicUrl || (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
+
+app.get('/api/c/:cid/invite', requireDM, (req, res) => {
+  const base = publicUrl();
+  res.json({ code: req.params.cid, publicUrl: base, link: base ? `${base}/c/${req.params.cid}` : null });
+});
+
+app.post('/api/c/:cid/invite', requireDM, (req, res) => {
+  const raw = String(req.body?.publicUrl || '').trim().replace(/\/+$/, '');
+  if (raw) {
+    let url;
+    try { url = new URL(raw); } catch { return res.status(400).json({ error: 'Escribe una dirección completa, por ejemplo https://tuservidor.ts.net' }); }
+    if (!/^https?:$/.test(url.protocol)) return res.status(400).json({ error: 'La dirección tiene que empezar por https://' });
+    serverCfg.publicUrl = url.origin;
+  } else {
+    delete serverCfg.publicUrl;
+  }
+  fs.writeFileSync(SERVER_CFG, JSON.stringify(serverCfg, null, 2));
+  const base = publicUrl();
+  res.json({ ok: true, code: req.params.cid, publicUrl: base, link: base ? `${base}/c/${req.params.cid}` : null });
 });
 
 app.get('/api/c/:cid/info', (req, res) => {
@@ -121,7 +158,7 @@ app.get('/api/c/:cid/info', (req, res) => {
 });
 
 app.post('/api/c/:cid/join', (req, res) => {
-  const ip = req.ip;
+  const ip = clientIp(req);
   const c = store.get(req.params.cid);
   if (!c) return res.status(404).json({ error: 'No existe esa mesa' });
   if (isBlocked(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
@@ -277,6 +314,7 @@ server.listen(PORT, HOST, () => {
   console.log('');
   console.log('  Hoguera está encendida');
   console.log(`  · Dirección:   ${useHttps ? 'https' : 'http'}://localhost:${PORT}`);
+  if (publicUrl()) console.log(`  · Para tus jugadores: ${publicUrl()}`);
   console.log(`  · Datos en:    ${DATA_DIR}`);
   console.log(`  · Campañas:    ${loaded}`);
   console.log(`  · Contraseña de administrador (para crear campañas): ${process.env.ADMIN_PASSWORD ? '(la de ADMIN_PASSWORD)' : ADMIN_PASSWORD}`);

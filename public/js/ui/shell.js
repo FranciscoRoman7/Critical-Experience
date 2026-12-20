@@ -10,6 +10,7 @@ import { createInitiativePanel } from './initiative.js';
 import { createSettingsPanel } from './settings.js';
 import { createInspector } from './inspector.js';
 import { createCallUI } from './call.js';
+import { openInvite } from './invite.js';
 
 const COLORS = ['#f4b04a', '#e9dfc8', '#e06464', '#7fbf8a', '#6fb3e0', '#a98bf0', '#e07a9a', '#141823'];
 
@@ -32,7 +33,8 @@ function buildTopbar(app) {
   const people = h('div.presence', { 'aria-label': 'Personas en la mesa' });
   const callControls = h('div.call-controls');
   const utils = h('div.top-utils');
-  const right = h('div.top-right', people, callControls, h('span.top-sep', { 'aria-hidden': 'true' }), utils);
+  const invite = h('div.invite-slot');
+  const right = h('div.top-right', invite, people, callControls, h('span.top-sep', { 'aria-hidden': 'true' }), utils);
 
   const render = () => {
     fill(left, h('span.brand-mark', 'Hoguera'), h('span.campaign-name', { title: app.s.name }, app.s.name));
@@ -86,7 +88,10 @@ function buildTopbar(app) {
 
   fill(bar, left, center, right);
   createCallUI(app, { people, controls: callControls, stage: $('#call-stage') });
-  app.on('init', () => { render(); renderUtils(); });
+  const renderInvite = () => fill(invite, app.isDM
+    ? h('button.btn.small.invite-btn', { onclick: () => openInvite(app), title: 'Código y enlace para tus jugadores' }, icon('user-plus', 15), 'Invitar')
+    : null);
+  app.on('init', () => { render(); renderUtils(); renderInvite(); });
   app.on('scenes', render);
   app.on('viewScene', render);
   app.on('name', render);

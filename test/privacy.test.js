@@ -163,3 +163,18 @@ test('llamada: solo se reenvían señales entre quienes están dentro', async ()
   dm.s.close();
   leo.s.close();
 });
+
+test('invitación: solo el DM ve y cambia la dirección pública', async () => {
+  const { data: created } = await post('/api/campaigns', { adminPassword: 'admin-test', name: 'Invitar', playerPassword: 'jugar', dmPassword: 'dirigir' });
+  const cid = created.id;
+  const dmTok = (await post(`/api/c/${cid}/join`, { name: 'Fran', password: 'dirigir' })).data.token;
+  const plTok = (await post(`/api/c/${cid}/join`, { name: 'Ana', password: 'jugar' })).data.token;
+  const get = (tok) => fetch(`${BASE}/api/c/${cid}/invite`, { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal((await get(plTok)).status, 403);
+  const first = await (await get(dmTok)).json();
+  assert.equal(first.code, cid);
+  assert.equal((await post(`/api/c/${cid}/invite`, { publicUrl: 'ftp://x' }, dmTok)).status, 400);
+  const saved = await post(`/api/c/${cid}/invite`, { publicUrl: 'https://mi-servidor.tail1.ts.net:8443/' }, dmTok);
+  assert.equal(saved.data.link, `https://mi-servidor.tail1.ts.net:8443/c/${cid}`);
+  assert.equal((await post(`/api/c/${cid}/invite`, { publicUrl: 'https://x.ts.net' }, plTok)).status, 403);
+});
