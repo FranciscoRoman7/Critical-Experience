@@ -218,3 +218,45 @@ test('YouTube: el DM añade enlaces y suenan para todos', async () => {
   dm.s.close();
   pl.s.close();
 });
+
+test('biblioteca: mover en bloque y borrar limpia lo que usaba el archivo', async () => {
+  const { data: created } = await post('/api/campaigns', { adminPassword: 'admin-test', name: 'Gestión', playerPassword: 'jugar', dmPassword: 'dirigir' });
+  const cid = created.id;
+  const dmTok = (await post(`/api/c/${cid}/join`, { name: 'Fran', password: 'dirigir' })).data.token;
+  const dm = await connect(dmTok);
+  const pl = await connect((await post(`/api/c/${cid}/join`, { name: 'Ana', password: 'jugar' })).data.token);
+  const ask = (sock, ev, payload) => new Promise((r) => sock.s.emit(ev, payload, r));
+
+  // Dos imágenes subidas de verdad.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+  const form = new FormData();
+  form.append('files', new Blob([png], { type: 'image/png' }), 'mapa.png');
+  form.append('files', new Blob([png], { type: 'image/png' }), 'ficha.png');
+  const up = await (await fetch(`${BASE}/api/c/${cid}/assets`, { method: 'POST', headers: { Authorization: `Bearer ${dmTok}` }, body: form })).json();
+  const [mapa, ficha] = up.assets;
+  const files = () => fs.readdirSync(path.join(DATA, 'campaigns', cid, 'assets'));
+  assert.equal(files().length, 2);
+
+  assert.equal((await ask(pl, 'asset:move', { ids: [mapa.id], folder: 'X' })).ok, false);
+  const moved = await ask(dm, 'asset:move', { ids: [mapa.id, ficha.id], folder: 'Mazmorra' });
+  assert.equal(moved.moved, 2);
+
+  const sceneId = dm.init.state.activeSceneId;
+  dm.s.emit('item:add', { sceneId, item: { id: 'mapa-0001', kind: 'image', layer: 'map', src: mapa.file, assetId: mapa.id, x: 0, y: 0, w: 100, h: 100 } });
+  dm.s.emit('item:add', { sceneId, item: { id: 'ficha-0001', kind: 'image', layer: 'token', src: ficha.file, assetId: ficha.id, x: 0, y: 0, w: 70, h: 70 } });
+  const hd = await ask(dm, 'handout:create', { assetId: mapa.id });
+  dm.s.emit('handout:show', { id: hd.id, to: 'all' });
+  await wait(150);
+
+  const del = await ask(dm, 'asset:delete', { ids: [mapa.id] });
+  assert.deepEqual([del.removed, del.items, del.handouts], [1, 1, 1]);
+  await wait(200);
+  // El jugador ve desaparecer el mapa del tablero y deja de ver el documento.
+  assert.ok(pl.received.some((r) => r.ev === 'item:remove' && r.data.ids.includes('mapa-0001')));
+  assert.ok(pl.received.some((r) => r.ev === 'patch' && 'showing' in r.data && r.data.showing === null));
+  const last = dm.received.filter((r) => r.ev === 'patch' && r.data.assets).at(-1).data.assets;
+  assert.deepEqual(last.map((a) => [a.name, a.folder]), [['ficha', 'Mazmorra']]);
+  assert.equal(files().length, 1);
+  dm.s.close();
+  pl.s.close();
+});

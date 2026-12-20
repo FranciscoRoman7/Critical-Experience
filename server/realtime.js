@@ -607,15 +607,63 @@ export function attachRealtime(io, store) {
       return { ok: true, asset };
     });
 
-    on('asset:delete', { dm: true }, (c, { id }) => {
-      const a = c.assets.find((x) => x.id === id);
-      if (!a) return;
-      c.assets = c.assets.filter((x) => x !== a);
-      for (const ch of AUDIO_CHANNELS) c.audio.playlists[ch] = c.audio.playlists[ch].filter((x) => x !== id);
-      c.audio.sfx = c.audio.sfx.filter((x) => x !== id);
-      if (a.file) fs.promises.unlink(path.join(store.assetsDir(cid), a.file)).catch(() => {});
+    // Mover uno o varios archivos a una carpeta ('' = sin carpeta).
+    on('asset:move', { dm: true }, (c, { ids, folder }) => {
+      if (!Array.isArray(ids)) return;
+      const set = new Set(ids.map(String));
+      const target = str(folder, 60).trim();
+      let n = 0;
+      for (const a of c.assets) if (set.has(a.id)) { a.folder = target; n++; }
+      if (!n) return { ok: true, moved: 0 };
       store.touch(cid);
-      push(c, ['assets', 'audioDm']);
+      push(c, ['assets']);
+      return { ok: true, moved: n };
+    });
+
+    // Eliminar uno o varios archivos. Lo que los usaba se limpia para que nada quede roto:
+    // objetos del tablero, documentos, listas de música y lo que esté sonando.
+    on('asset:delete', { dm: true }, (c, { id, ids }) => {
+      const wanted = new Set((Array.isArray(ids) ? ids : [id]).map(String));
+      const gone = c.assets.filter((x) => wanted.has(x.id));
+      if (!gone.length) return { ok: true, removed: 0 };
+      const goneIds = new Set(gone.map((a) => a.id));
+      const goneFiles = new Set(gone.map((a) => a.file).filter(Boolean));
+      const uses = (o) => goneIds.has(o.assetId) || (o.file && goneFiles.has(o.file)) || (o.src && goneFiles.has(o.src));
+      c.assets = c.assets.filter((x) => !goneIds.has(x.id));
+
+      let items = 0;
+      for (const scene of c.scenes) {
+        const removed = scene.items.filter(uses);
+        if (!removed.length) continue;
+        items += removed.length;
+        scene.items = scene.items.filter((i) => !removed.includes(i));
+        const visibleIds = removed.filter((i) => !i.hidden).map((i) => i.id);
+        emitScene(null, c, scene.id, 'item:remove', { ids: removed.map((i) => i.id) }, visibleIds.length ? { ids: visibleIds } : null);
+      }
+
+      const parts = new Set(['assets', 'audioDm']);
+      const handouts = c.handouts.filter(uses);
+      if (handouts.length) {
+        const hIds = new Set(handouts.map((x) => x.id));
+        c.handouts = c.handouts.filter((x) => !hIds.has(x.id));
+        if (c.showing?.handoutId && hIds.has(c.showing.handoutId)) c.showing = null;
+        parts.add('handouts').add('showing');
+      }
+
+      for (const ch of AUDIO_CHANNELS) {
+        c.audio.playlists[ch] = c.audio.playlists[ch].filter((x) => !goneIds.has(x));
+        const st = c.audio.channels[ch];
+        if (goneIds.has(st.trackId)) {
+          Object.assign(st, { trackId: null, file: null, videoId: null, name: null, playing: false, position: 0, updatedAt: Date.now() });
+          parts.add('audio');
+        }
+      }
+      c.audio.sfx = c.audio.sfx.filter((x) => !goneIds.has(x));
+
+      for (const f of goneFiles) fs.promises.unlink(path.join(store.assetsDir(cid), f)).catch(() => {});
+      store.touch(cid);
+      push(c, [...parts]);
+      return { ok: true, removed: gone.length, items, handouts: handouts.length };
     });
 
     // ---------- Llamada de voz y vídeo (señalización WebRTC) ----------
