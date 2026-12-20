@@ -136,7 +136,7 @@ export const app = {
 
   logout() {
     localStorage.removeItem(TOKEN_KEY);
-    location.reload();
+    location.href = '/';
   },
 };
 
@@ -148,11 +148,17 @@ async function start() {
     if (res?.ok) { const data = await res.json(); localStorage.setItem(TOKEN_KEY, data.token); return connect(data.token); }
     localStorage.removeItem(TOKEN_KEY);
   }
-  showJoin();
+  // Con tu cuenta, si ya perteneces a esta campaña, entras directamente.
+  const info = await fetch(`/api/c/${encodeURIComponent(cid)}/info`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (info?.member) {
+    const res = await fetch(`/api/c/${encodeURIComponent(cid)}/enter`, { method: 'POST' }).catch(() => null);
+    if (res?.ok) { const data = await res.json(); localStorage.setItem(TOKEN_KEY, data.token); return connect(data.token); }
+  }
+  showJoin(null, info);
 }
 
-async function showJoin(errorText) {
-  const info = await fetch(`/api/c/${encodeURIComponent(cid)}/info`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+async function showJoin(errorText, knownInfo) {
+  const info = knownInfo || await fetch(`/api/c/${encodeURIComponent(cid)}/info`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const box = $('#join');
   box.hidden = false;
   $('#app').hidden = true;
@@ -183,14 +189,20 @@ async function showJoin(errorText) {
       }
     },
   },
-  h('p.join-kicker', 'Hoguera'),
+  h('a.join-kicker', { href: '/' }, 'Hoguera'),
   h('h1', info.name),
-  h('label.field', h('span', 'Tu nombre en la mesa'), nameInput),
-  h('label.field', h('span', 'Contraseña'), passInput, h('small', 'Con la contraseña del DM entras como DM; con la de jugadores, como jugador.')),
+  info.user
+    ? h('p.join-who', 'Entras como ', h('strong', info.user.name), '. Escribe la contraseña de la mesa solo esta vez: después la tendrás en tu lista de campañas.')
+    : h('label.field', h('span', 'Tu nombre en la mesa'), nameInput),
+  h('label.field', h('span', 'Contraseña de la mesa'), passInput, h('small', 'Te la da quien dirige la partida.')),
   err,
-  submit);
+  submit,
+  info.user
+    ? h('a.small-link', { href: '/' }, 'Volver a tus campañas')
+    : h('p.join-alt', '¿Tienes cuenta? ', h('a', { href: `/?next=${encodeURIComponent(location.pathname)}` }, 'Inicia sesión'), ' y la mesa quedará guardada en tu lista.'));
+  if (info.user) nameInput.required = false;
   fill(box, form);
-  setTimeout(() => (nameInput.value ? passInput : nameInput).focus(), 50);
+  setTimeout(() => (info.user || nameInput.value ? passInput : nameInput).focus(), 50);
 }
 
 // ---------- Conexión ----------

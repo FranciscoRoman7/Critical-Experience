@@ -46,7 +46,7 @@ export function defaultNarrativeSession(title = 'Partida nueva') {
   return { id: uid(), title, acts: [act('I'), act('II'), act('III')], dmGuide: '', createdAt: Date.now() };
 }
 
-export function defaultCampaign({ name, playerHash, dmHash }) {
+export function defaultCampaign({ name, playerHash, dmHash, owner = null }) {
   const scene = defaultScene('Primera escena');
   return {
     version: 1,
@@ -55,6 +55,8 @@ export function defaultCampaign({ name, playerHash, dmHash }) {
     createdAt: Date.now(),
     updatedAt: Date.now(),
     auth: { player: playerHash, dm: dmHash },
+    owner, // id de la cuenta que la creó (DM principal)
+    members: {}, // id de cuenta → 'dm' | 'player' (quien ha entrado con su cuenta)
     settings: {
       permissions: { moveTokens: 'all', draw: true, ruler: true, ping: true },
       dmFogOpacity: 0.45,

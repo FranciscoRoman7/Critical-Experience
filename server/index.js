@@ -1,5 +1,6 @@
 // Hoguera — tablero virtual autoalojado para partidas de rol.
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import http from 'node:http';
 import https from 'node:https';
@@ -14,6 +15,7 @@ import {
 import { Store } from './store.js';
 import { attachRealtime, colorFor } from './realtime.js';
 import { uid } from './model.js';
+import { Accounts } from './accounts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -27,6 +29,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 initSecret(DATA_DIR);
 const ADMIN_PASSWORD = loadAdminPassword(DATA_DIR);
 const store = new Store(DATA_DIR);
+const accounts = new Accounts(DATA_DIR);
 const loaded = store.loadAll();
 
 const app = express();
@@ -78,6 +81,36 @@ function auth(req, cid) {
   return payload && payload.cid === cid ? payload : null;
 }
 
+// ---------- Cuentas ----------
+const SESSION_COOKIE = 'hoguera_session';
+const SESSION_TTL = 1000 * 60 * 60 * 24 * 60;
+
+function sessionUser(req) {
+  const payload = verifyToken(readCookie(req, SESSION_COOKIE));
+  if (!payload || payload.kind !== 'session') return null;
+  return accounts.get(payload.uid);
+}
+
+function setSession(req, res, user) {
+  const secure = req.secure || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  const token = signToken({ kind: 'session', uid: user.id }, SESSION_TTL);
+  res.append('Set-Cookie', `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL / 1000}${secure}`);
+}
+
+// Qué es esta cuenta en esta campaña: 'dm', 'player' o nada.
+function membership(c, user) {
+  if (!c || !user) return null;
+  if (c.owner === user.id) return 'dm';
+  return c.members?.[user.id] || null;
+}
+
+function campaignCookie(req, res, c, payload) {
+  const token = signToken({ cid: c.id, ...payload });
+  const secure = req.secure ? '; Secure' : '';
+  res.append('Set-Cookie', `${cookieName(c.id)}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}${secure}`);
+  return token;
+}
+
 const requireDM = (req, res, next) => {
   const a = auth(req, req.params.cid);
   if (!a || a.role !== 'dm') return res.status(403).json({ error: 'Solo el DM puede hacer eso' });
@@ -86,6 +119,115 @@ const requireDM = (req, res, next) => {
 };
 
 app.use('/api', express.json({ limit: '60mb' }));
+
+app.get('/api/me', (req, res) => {
+  const user = sessionUser(req);
+  res.json({ user: accounts.publicUser(user), setup: accounts.isEmpty, openRegistration: accounts.settings.openRegistration, settings: user?.admin ? accounts.settings : undefined });
+});
+
+// Primera cuenta del servidor: se reclama con la contraseña de administrador y se queda las campañas que ya hubiera.
+app.post('/api/setup', (req, res) => {
+  const ip = clientIp(req);
+  if (!accounts.isEmpty) return res.status(409).json({ error: 'Este servidor ya tiene cuentas. Inicia sesión.' });
+  if (isBlocked(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
+  const { adminPassword, username, name, password } = req.body || {};
+  if (adminPassword !== ADMIN_PASSWORD) { registerFailure(ip); return res.status(403).json({ error: 'La contraseña de administrador no es correcta' }); }
+  const error = accounts.validate({ username, name, password });
+  if (error) return res.status(400).json({ error });
+  clearFailures(ip);
+  const user = accounts.create({ username, name, password, admin: true });
+  for (const c of store.campaigns.values()) {
+    if (!c.owner) { c.owner = user.id; c.members = { ...(c.members || {}), [user.id]: 'dm' }; store.saveNow(c.id); }
+  }
+  setSession(req, res, user);
+  res.json({ user: accounts.publicUser(user) });
+});
+
+app.post('/api/register', (req, res) => {
+  const ip = clientIp(req);
+  if (accounts.isEmpty) return res.status(409).json({ error: 'Primero hay que preparar el servidor' });
+  if (!accounts.settings.openRegistration) return res.status(403).json({ error: 'El administrador ha cerrado el registro de cuentas nuevas' });
+  if (isBlocked(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
+  const { username, name, password } = req.body || {};
+  const error = accounts.validate({ username, name, password });
+  if (error) return res.status(400).json({ error });
+  const user = accounts.create({ username, name, password });
+  setSession(req, res, user);
+  res.json({ user: accounts.publicUser(user) });
+});
+
+app.post('/api/login', (req, res) => {
+  const ip = clientIp(req);
+  if (isBlocked(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
+  const user = accounts.check(req.body?.username, String(req.body?.password || ''));
+  if (!user) { registerFailure(ip); return res.status(403).json({ error: 'Usuario o contraseña incorrectos' }); }
+  clearFailures(ip);
+  setSession(req, res, user);
+  res.json({ user: accounts.publicUser(user) });
+});
+
+app.post('/api/logout', (req, res) => {
+  res.append('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  res.json({ ok: true });
+});
+
+app.post('/api/me', (req, res) => {
+  const user = sessionUser(req);
+  if (!user) return res.status(401).json({ error: 'Inicia sesión' });
+  const { name, password, currentPassword } = req.body || {};
+  if (password) {
+    if (!accounts.check(user.username, String(currentPassword || ''))) return res.status(403).json({ error: 'La contraseña actual no es correcta' });
+    if (String(password).length < 6) return res.status(400).json({ error: 'La contraseña nueva debe tener al menos 6 caracteres' });
+  }
+  accounts.update(user.id, { ...(name ? { name } : {}), ...(password ? { password } : {}) });
+  res.json({ user: accounts.publicUser(accounts.get(user.id)) });
+});
+
+app.post('/api/admin/settings', (req, res) => {
+  const user = sessionUser(req);
+  if (!user?.admin) return res.status(403).json({ error: 'Solo el administrador del servidor' });
+  res.json({ settings: accounts.setSettings(req.body || {}) });
+});
+
+// Tus campañas: las que creaste y en las que has entrado con tu cuenta.
+app.get('/api/my/campaigns', (req, res) => {
+  const user = sessionUser(req);
+  if (!user) return res.status(401).json({ error: 'Inicia sesión' });
+  const list = [];
+  for (const c of store.campaigns.values()) {
+    const role = membership(c, user);
+    if (!role) continue;
+    const active = c.scenes.find((s) => s.id === c.activeSceneId);
+    const cover = active?.items.find((i) => i.kind === 'image' && i.layer === 'map' && !i.hidden)?.src || null;
+    list.push({ id: c.id, name: c.name, role, owner: c.owner === user.id, updatedAt: c.updatedAt, scene: active?.name || '', cover, bg: active?.bg || null });
+  }
+  list.sort((a, b) => b.updatedAt - a.updatedAt);
+  res.json({ campaigns: list });
+});
+
+app.post('/api/my/campaigns', (req, res) => {
+  const user = sessionUser(req);
+  if (!user) return res.status(401).json({ error: 'Inicia sesión' });
+  if (!accounts.canCreate(user)) return res.status(403).json({ error: 'El administrador no ha permitido que tu cuenta cree campañas' });
+  const name = String(req.body?.name || '').trim().slice(0, 100);
+  const playerPassword = String(req.body?.playerPassword || '');
+  if (!name) return res.status(400).json({ error: 'Ponle un nombre a la campaña' });
+  if (playerPassword.length < 3) return res.status(400).json({ error: 'La contraseña de jugadores debe tener al menos 3 caracteres' });
+  // Tú entras con tu cuenta; la contraseña de DM se genera al azar (puedes poner una en Ajustes para un codirector).
+  const c = store.create({ name, playerHash: hashPassword(playerPassword), dmHash: hashPassword(crypto.randomBytes(18).toString('base64url')), owner: user.id });
+  res.json({ id: c.id, url: `/c/${c.id}` });
+});
+
+// Entrar directamente en una campaña tuya, sin contraseña de campaña.
+app.post('/api/c/:cid/enter', (req, res) => {
+  const c = store.get(req.params.cid);
+  if (!c) return res.status(404).json({ error: 'No existe esa mesa' });
+  const user = sessionUser(req);
+  const role = membership(c, user);
+  if (!role) return res.status(403).json({ error: 'Tu cuenta no está en esta campaña' });
+  const token = campaignCookie(req, res, c, { role, name: user.name, uid: user.id });
+  res.json({ token, role, name: user.name, color: colorFor(user.name) });
+});
 
 app.post('/api/campaigns', (req, res) => {
   const ip = clientIp(req);
@@ -154,7 +296,8 @@ app.post('/api/c/:cid/invite', requireDM, (req, res) => {
 app.get('/api/c/:cid/info', (req, res) => {
   const c = store.get(req.params.cid);
   if (!c) return res.status(404).json({ error: 'No existe esa mesa' });
-  res.json({ id: c.id, name: c.name });
+  const user = sessionUser(req);
+  res.json({ id: c.id, name: c.name, user: user ? { name: user.name } : null, member: membership(c, user) });
 });
 
 app.post('/api/c/:cid/join', (req, res) => {
@@ -162,7 +305,8 @@ app.post('/api/c/:cid/join', (req, res) => {
   const c = store.get(req.params.cid);
   if (!c) return res.status(404).json({ error: 'No existe esa mesa' });
   if (isBlocked(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
-  const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  const user = sessionUser(req);
+  const name = user ? user.name : String(req.body?.name || '').trim().replace(/\s+/g, ' ').slice(0, 30);
   const password = String(req.body?.password || '');
   if (!name) return res.status(400).json({ error: 'Escribe tu nombre' });
   let role = null;
@@ -173,9 +317,11 @@ app.post('/api/c/:cid/join', (req, res) => {
     return res.status(403).json({ error: 'Contraseña incorrecta' });
   }
   clearFailures(ip);
-  const token = signToken({ cid: c.id, role, name });
-  const secure = req.secure ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${cookieName(c.id)}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}${secure}`);
+  if (user && c.owner !== user.id && c.members?.[user.id] !== 'dm') {
+    c.members = { ...(c.members || {}), [user.id]: role };
+    store.saveNow(c.id);
+  }
+  const token = campaignCookie(req, res, c, { role, name, ...(user ? { uid: user.id } : {}) });
   res.json({ token, role, name, color: colorFor(name) });
 });
 
@@ -183,8 +329,8 @@ app.get('/api/c/:cid/me', (req, res) => {
   const a = auth(req, req.params.cid);
   if (!a) return res.status(401).json({ error: 'Sesión caducada' });
   // Renueva la cookie (útil si el token venía del almacenamiento local).
-  const token = signToken({ cid: a.cid, role: a.role, name: a.name });
-  res.setHeader('Set-Cookie', `${cookieName(a.cid)}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`);
+  const c = store.get(req.params.cid);
+  const token = campaignCookie(req, res, c, { role: a.role, name: a.name, ...(a.uid ? { uid: a.uid } : {}) });
   res.json({ role: a.role, name: a.name, token });
 });
 
@@ -259,7 +405,7 @@ app.post('/api/c/:cid/assets', requireDM, upload.array('files', 50), (req, res) 
 
 app.get('/files/:cid/:file', (req, res) => {
   const { cid, file } = req.params;
-  if (!auth(req, cid)) return res.status(401).send('Necesitas entrar en la mesa');
+  if (!auth(req, cid) && !membership(store.get(cid), sessionUser(req))) return res.status(401).send('Necesitas entrar en la mesa');
   if (!/^[a-zA-Z0-9._-]{1,120}$/.test(file)) return res.status(400).end();
   const full = path.join(store.assetsDir(cid), file);
   if (!fs.existsSync(full)) return res.status(404).end();
@@ -270,7 +416,7 @@ app.get('/files/:cid/:file', (req, res) => {
 // ---------- Exportar / importar sesiones ----------
 app.get('/api/c/:cid/export', requireDM, (req, res) => {
   const c = store.get(req.params.cid);
-  const { auth: _a, ...state } = c;
+  const { auth: _a, owner: _o, members: _m, ...state } = c;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
   res.setHeader('Content-Disposition', `attachment; filename="hoguera-${c.id}-${stamp}.json"`);
   res.json({ meta: { label: c.name, exportedAt: Date.now() }, state });

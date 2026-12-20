@@ -38,6 +38,7 @@ export class Store {
 
   create(opts) {
     const campaign = defaultCampaign(opts);
+    if (opts.owner) campaign.members[opts.owner] = 'dm';
     fs.mkdirSync(this.assetsDir(campaign.id), { recursive: true });
     fs.mkdirSync(this.snapshotsDir(campaign.id), { recursive: true });
     this.campaigns.set(campaign.id, campaign);
@@ -94,7 +95,7 @@ export class Store {
     const createdAt = Date.now();
     const snapId = `${createdAt}${auto ? '-auto' : ''}`;
     const meta = { id: snapId, label: String(label || (auto ? 'Guardado automático' : 'Sesión guardada')).slice(0, 120), auto, createdAt };
-    const { auth, ...state } = c;
+    const { auth, owner, members, ...state } = c;
     await fsp.writeFile(this.snapshotPath(id, snapId), JSON.stringify({ meta, state }));
     if (auto) await this.pruneAuto(id, 15);
     return meta;
@@ -141,10 +142,10 @@ export class Store {
     return true;
   }
 
-  // Sustituye el estado de juego conservando id, contraseñas y biblioteca de archivos.
+  // Sustituye el estado de juego conservando id, contraseñas, dueño, miembros y biblioteca de archivos.
   replaceState(id, state) {
     const c = this.get(id);
-    const next = migrate({ ...state, id: c.id, auth: c.auth, assets: c.assets, updatedAt: Date.now() });
+    const next = migrate({ ...state, id: c.id, auth: c.auth, owner: c.owner, members: c.members, assets: c.assets, updatedAt: Date.now() });
     this.campaigns.set(id, next);
     this.saveNow(id);
     return next;
@@ -156,7 +157,7 @@ export class Store {
     fs.mkdirSync(this.snapshotsDir(id), { recursive: true });
     const createdAt = Date.now();
     const meta = { id: `${createdAt}-import`, label: `Importada: ${String(json?.meta?.label || state.name || 'sesión').slice(0, 100)}`, auto: false, createdAt };
-    const { auth, ...clean } = state;
+    const { auth, owner, members, ...clean } = state;
     await fsp.writeFile(this.snapshotPath(id, meta.id), JSON.stringify({ meta, state: clean }));
     return meta;
   }
@@ -194,5 +195,7 @@ export function migrate(c) {
   out.handouts = Array.isArray(out.handouts) ? out.handouts : [];
   out.assets = Array.isArray(out.assets) ? out.assets : [];
   out.players = out.players || {};
+  out.owner = c.owner || null;
+  out.members = c.members && typeof c.members === 'object' ? c.members : {};
   return out;
 }

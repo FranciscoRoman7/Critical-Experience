@@ -10,40 +10,6 @@
   <script type="module" src="/static/js/lobby.js"></script>
 </head>
 <body class="lobby">
-  <main class="lobby-main">
-    <header class="lobby-hero">
-      <h1>Hoguera</h1>
-      <p>La mesa de rol de tu grupo, alojada en tu propio servidor.</p>
-    </header>
-
-    <section class="lobby-block" aria-labelledby="join-title">
-      <h2 id="join-title">Entrar en una mesa</h2>
-      <form id="join-form" class="row-form">
-        <input class="input" name="code" placeholder="Pega el enlace o el código de la mesa" required aria-label="Enlace o código de la mesa">
-        <button class="btn primary" type="submit">Entrar</button>
-      </form>
-      <p class="form-error" id="join-error" role="alert"></p>
-    </section>
-
-    <section class="lobby-block" aria-labelledby="admin-title">
-      <h2 id="admin-title">Crear o abrir una campaña</h2>
-      <p class="hint">Necesitas la contraseña de administrador. Aparece en la consola del servidor al arrancar y en <code>data/admin-password.txt</code>.</p>
-      <form id="admin-form" class="stack-form">
-        <label class="field"><span>Contraseña de administrador</span><input class="input" type="password" name="adminPassword" autocomplete="current-password" required></label>
-        <div class="row-buttons">
-          <button class="btn" type="button" id="list-btn">Ver mis campañas</button>
-        </div>
-        <div id="campaign-list"></div>
-        <fieldset class="create">
-          <legend>Campaña nueva</legend>
-          <label class="field"><span>Nombre</span><input class="input" name="name" maxlength="100" placeholder="Las crónicas de…"></label>
-          <label class="field"><span>Contraseña para jugadores</span><input class="input" name="playerPassword" autocomplete="new-password" minlength="3"></label>
-          <label class="field"><span>Contraseña del DM</span><input class="input" type="password" name="dmPassword" autocomplete="new-password" minlength="3"><small>Tiene que ser distinta. Quien entra con ella ve la narrativa, lo oculto y la niebla.</small></label>
-          <button class="btn primary" type="submit">Crear campaña</button>
-        </fieldset>
-      </form>
-      <p class="form-error" id="admin-error" role="alert"></p>
-    </section>
-  </main>
+  <div id="root" aria-live="polite"></div>
 </body>
 </html>

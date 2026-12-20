@@ -37,7 +37,7 @@ function buildTopbar(app) {
   const right = h('div.top-right', invite, people, callControls, h('span.top-sep', { 'aria-hidden': 'true' }), utils);
 
   const render = () => {
-    fill(left, h('span.brand-mark', 'Hoguera'), h('span.campaign-name', { title: app.s.name }, app.s.name));
+    fill(left, h('a.brand-mark', { href: '/', title: 'Volver a tus campañas' }, 'Hoguera'), h('span.campaign-name', { title: app.s.name }, app.s.name));
     const active = app.sceneById(app.s.activeSceneId);
     if (!app.isDM) {
       fill(center, h('div.stage-title', h('span.live-dot', { 'aria-hidden': 'true' }), h('span.stage-name', active?.name || '')));
