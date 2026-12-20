@@ -38,7 +38,26 @@ export function defaultScene(name = 'Escena nueva') {
 }
 
 export function defaultChannel() {
-  return { trackId: null, file: null, name: null, playing: false, position: 0, updatedAt: Date.now(), volume: 0.8, loop: true };
+  return { trackId: null, file: null, videoId: null, name: null, playing: false, position: 0, updatedAt: Date.now(), volume: 0.8, loop: true };
+}
+
+// Saca el identificador de vídeo de cualquier enlace habitual de YouTube (o lo acepta tal cual).
+export function parseYouTubeId(input) {
+  const s = String(input || '').trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  let u;
+  try { u = new URL(s); } catch { return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    if (u.pathname === '/watch') id = u.searchParams.get('v');
+    else {
+      const m = u.pathname.match(/^\/(embed|shorts|live|v)\/([^/?#]+)/);
+      if (m) id = m[2];
+    }
+  }
+  return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
 }
 
 export function defaultNarrativeSession(title = 'Partida nueva') {

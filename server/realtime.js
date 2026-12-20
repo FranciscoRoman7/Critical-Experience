@@ -6,7 +6,7 @@ import { verifyToken } from './auth.js';
 import { rollDice } from './dice.js';
 import {
   uid, num, str, color, bool, AUDIO_CHANNELS,
-  defaultScene, sanitizeGrid, sanitizeNewItem, sanitizeItemPatch, sanitizeFogShape,
+  defaultScene, parseYouTubeId, sanitizeGrid, sanitizeNewItem, sanitizeItemPatch, sanitizeFogShape,
   sanitizeNarrative, sanitizeInitiative, sanitizeHandout,
 } from './model.js';
 import {
@@ -366,11 +366,14 @@ export function attachRealtime(io, store) {
     // ---------- Música y sonido sincronizados ----------
     const channelOf = (c, ch) => (AUDIO_CHANNELS.includes(ch) ? c.audio.channels[ch] : null);
     const nowPosition = (ch) => (ch.playing ? ch.position + (Date.now() - ch.updatedAt) / 1000 : ch.position);
-    const audioAsset = (c, id) => c.assets.find((a) => a.id === id && a.type === 'audio');
+    // Pistas: archivos de audio subidos o enlaces de YouTube.
+    const audioAsset = (c, id) => c.assets.find((a) => a.id === id && (a.type === 'audio' || a.type === 'youtube'));
+    const fileAudioAsset = (c, id) => c.assets.find((a) => a.id === id && a.type === 'audio');
 
     function setTrack(ch, asset) {
       ch.trackId = asset.id;
-      ch.file = asset.file;
+      ch.file = asset.type === 'audio' ? asset.file : null;
+      ch.videoId = asset.type === 'youtube' ? asset.videoId : null;
       ch.name = asset.name;
       ch.position = 0;
       ch.updatedAt = Date.now();
@@ -388,7 +391,7 @@ export function attachRealtime(io, store) {
         if (!('playing' in patch)) ch.playing = true;
       }
       if ('position' in patch) position = num(patch.position, 0, 0, 1e6);
-      if ('playing' in patch) ch.playing = bool(patch.playing) && !!ch.file;
+      if ('playing' in patch) ch.playing = bool(patch.playing) && !!(ch.file || ch.videoId);
       if ('volume' in patch) ch.volume = num(patch.volume, 0.8, 0, 1);
       if ('loop' in patch) ch.loop = bool(patch.loop);
       if (patch.stop) { ch.playing = false; position = 0; }
@@ -426,13 +429,13 @@ export function attachRealtime(io, store) {
 
     on('audio:sfxlist', { dm: true }, (c, { ids }) => {
       if (!Array.isArray(ids)) return;
-      c.audio.sfx = ids.filter((id) => audioAsset(c, id)).slice(0, 100);
+      c.audio.sfx = ids.filter((id) => fileAudioAsset(c, id)).slice(0, 100);
       store.touch(cid);
       push(c, ['audioDm']);
     });
 
     on('audio:sfx', { dm: true }, (c, { assetId, volume }) => {
-      const asset = audioAsset(c, assetId);
+      const asset = fileAudioAsset(c, assetId);
       if (!asset) return;
       io.to(roomAll(cid)).emit('audio:sfx', { file: asset.file, name: asset.name, volume: num(volume, 1, 0, 1) });
     });
@@ -580,14 +583,37 @@ export function attachRealtime(io, store) {
       push(c, ['assets']);
     });
 
+    // Añadir un enlace de YouTube a la biblioteca. El título se pide a YouTube (oEmbed) si hay internet.
+    on('asset:youtube', { dm: true }, async (c, { url, name: given, folder }) => {
+      const videoId = parseYouTubeId(url);
+      if (!videoId) return { ok: false, error: 'Ese enlace no parece de un vídeo de YouTube' };
+      const existing = c.assets.find((a) => a.type === 'youtube' && a.videoId === videoId);
+      if (existing) return { ok: true, asset: existing, existed: true };
+      let title = str(given, 120).trim();
+      if (!title) {
+        try {
+          const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + videoId)}`, { signal: AbortSignal.timeout(4000) });
+          if (res.ok) title = str((await res.json()).title, 120);
+        } catch { /* sin internet o vídeo privado: se usa un nombre genérico */ }
+        c = C(); // mientras se esperaba a YouTube pudo restaurarse una copia
+        if (!c) return { ok: false, error: 'La campaña ya no existe' };
+        const again = c.assets.find((a) => a.type === 'youtube' && a.videoId === videoId);
+        if (again) return { ok: true, asset: again, existed: true };
+      }
+      const asset = { id: uid(), name: title || `Vídeo de YouTube (${videoId})`, type: 'youtube', videoId, url: `https://www.youtube.com/watch?v=${videoId}`, folder: str(folder, 60), createdAt: Date.now() };
+      c.assets.push(asset);
+      store.touch(cid);
+      push(c, ['assets']);
+      return { ok: true, asset };
+    });
+
     on('asset:delete', { dm: true }, (c, { id }) => {
       const a = c.assets.find((x) => x.id === id);
       if (!a) return;
       c.assets = c.assets.filter((x) => x !== a);
       for (const ch of AUDIO_CHANNELS) c.audio.playlists[ch] = c.audio.playlists[ch].filter((x) => x !== id);
       c.audio.sfx = c.audio.sfx.filter((x) => x !== id);
-      const filePath = path.join(store.assetsDir(cid), a.file);
-      fs.promises.unlink(filePath).catch(() => {});
+      if (a.file) fs.promises.unlink(path.join(store.assetsDir(cid), a.file)).catch(() => {});
       store.touch(cid);
       push(c, ['assets', 'audioDm']);
     });

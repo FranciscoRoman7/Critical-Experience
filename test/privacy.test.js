@@ -178,3 +178,43 @@ test('invitación: solo el DM ve y cambia la dirección pública', async () => {
   assert.equal(saved.data.link, `https://mi-servidor.tail1.ts.net:8443/c/${cid}`);
   assert.equal((await post(`/api/c/${cid}/invite`, { publicUrl: 'https://x.ts.net' }, plTok)).status, 403);
 });
+
+test('YouTube: el DM añade enlaces y suenan para todos', async () => {
+  const { data: created } = await post('/api/campaigns', { adminPassword: 'admin-test', name: 'Música', playerPassword: 'jugar', dmPassword: 'dirigir' });
+  const cid = created.id;
+  const dm = await connect((await post(`/api/c/${cid}/join`, { name: 'Fran', password: 'dirigir' })).data.token);
+  const pl = await connect((await post(`/api/c/${cid}/join`, { name: 'Ana', password: 'jugar' })).data.token);
+  const ask = (sock, ev, payload) => new Promise((r) => sock.s.emit(ev, payload, r));
+
+  assert.equal((await ask(dm, 'asset:youtube', { url: 'https://vimeo.com/1' })).ok, false);
+  assert.equal((await ask(pl, 'asset:youtube', { url: 'https://youtu.be/dQw4w9WgXcQ', name: 'Colado' })).ok, false);
+  const added = await ask(dm, 'asset:youtube', { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5s', name: 'Taberna' });
+  assert.equal(added.ok, true);
+  assert.equal(added.asset.videoId, 'dQw4w9WgXcQ');
+  assert.equal(added.asset.name, 'Taberna');
+  const dup = await ask(dm, 'asset:youtube', { url: 'https://youtu.be/dQw4w9WgXcQ', name: 'Otra' });
+  assert.equal(dup.existed, true);
+  assert.equal(dup.asset.id, added.asset.id);
+
+  // Puede ir a Música o Ambiente, pero no a Efectos (que son archivos).
+  dm.s.emit('audio:playlist', { channel: 'music', ids: [added.asset.id] });
+  dm.s.emit('audio:sfxlist', { ids: [added.asset.id] });
+  dm.s.emit('audio:set', { channel: 'music', patch: { trackId: added.asset.id } });
+  await wait(200);
+  const dmState = dm.received.filter((r) => r.ev === 'patch').map((r) => r.data);
+  assert.deepEqual(dmState.findLast((d) => d.audioDm)?.audioDm.playlists.music, [added.asset.id]);
+  assert.deepEqual(dmState.findLast((d) => d.audioDm)?.audioDm.sfx, []);
+  const plAudio = pl.received.filter((r) => r.ev === 'patch' && r.data.audio).at(-1).data.audio;
+  assert.equal(plAudio.channels.music.videoId, 'dQw4w9WgXcQ');
+  assert.equal(plAudio.channels.music.file, null);
+  assert.equal(plAudio.channels.music.playing, true);
+  // El jugador sigue sin recibir la biblioteca.
+  assert.ok(pl.received.every((r) => r.ev !== 'patch' || r.data.assets === undefined));
+
+  // Borrarlo de la biblioteca lo saca de las listas.
+  dm.s.emit('asset:delete', { id: added.asset.id });
+  await wait(150);
+  assert.deepEqual(dm.received.filter((r) => r.ev === 'patch' && r.data.audioDm).at(-1).data.audioDm.playlists.music, []);
+  dm.s.close();
+  pl.s.close();
+});

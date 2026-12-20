@@ -29,6 +29,9 @@ export function uploadFiles(app, files, folder = '') {
   });
 }
 
+// En la biblioteca general, los enlaces de YouTube se listan junto al audio.
+const typeOf = (a) => (a.type === 'youtube' ? 'audio' : a.type);
+
 function naturalSize(url) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -76,7 +79,7 @@ export function createLibraryPanel(app) {
   const filterBar = h('div.seg.full');
 
   function renderFilters() {
-    const count = (t) => app.s.assets.filter((a) => a.type === t).length;
+    const count = (t) => app.s.assets.filter((a) => typeOf(a) === t).length;
     fill(filterBar, ...[['image', 'Imágenes'], ['audio', 'Audio'], ['pdf', 'PDF']].map(([v, l]) => h(`button${filter === v ? '.on' : ''}`, { onclick: () => { filter = v; renderFilters(); renderList(); } }, `${l} (${count(v)})`)));
   }
 
@@ -91,13 +94,13 @@ export function createLibraryPanel(app) {
       );
     }
     if (a.type === 'pdf') items.push({ label: 'Crear documento para enseñar', icon: 'file-text', onClick: () => createHandout(a) });
-    if (a.type === 'audio') {
+    if (typeOf(a) === 'audio') {
       const pl = app.s.audioDm.playlists;
       items.push(
         { label: 'Añadir a Música', icon: 'music', onClick: () => app.send('audio:playlist', { channel: 'music', ids: [...new Set([...pl.music, a.id])] }) },
         { label: 'Añadir a Ambiente', icon: 'cloud-fog', onClick: () => app.send('audio:playlist', { channel: 'ambience', ids: [...new Set([...pl.ambience, a.id])] }) },
-        { label: 'Añadir a Efectos', icon: 'radio', onClick: () => app.send('audio:sfxlist', { ids: [...new Set([...app.s.audioDm.sfx, a.id])] }) },
       );
+      if (a.type === 'audio') items.push({ label: 'Añadir a Efectos', icon: 'radio', onClick: () => app.send('audio:sfxlist', { ids: [...new Set([...app.s.audioDm.sfx, a.id])] }) });
     }
     items.push('-',
       { label: 'Renombrar', icon: 'pen-line', onClick: async () => { const n = await promptBox('Nombre', { value: a.name, okLabel: 'Guardar' }); if (n?.trim()) app.send('asset:update', { id: a.id, patch: { name: n.trim() } }); } },
@@ -115,7 +118,7 @@ export function createLibraryPanel(app) {
 
   let previewAudio = null;
   function renderList() {
-    const items = app.s.assets.filter((a) => a.type === filter && (!query || a.name.toLowerCase().includes(query) || (a.folder || '').toLowerCase().includes(query)));
+    const items = app.s.assets.filter((a) => typeOf(a) === filter && (!query || a.name.toLowerCase().includes(query) || (a.folder || '').toLowerCase().includes(query)));
     if (!items.length) {
       fill(listBox, h('p.empty', app.s.assets.length ? 'Nada por aquí con ese filtro.' : 'Sube mapas, fichas, música o PDF arrastrándolos aquí o al tablero.'));
       return;
@@ -137,7 +140,8 @@ export function createLibraryPanel(app) {
         }, h('img', { src: fileUrl(app.cid, a.file), alt: '', loading: 'lazy' }), h('span', a.name)))));
       } else {
         blocks.push(h('div.asset-rows', list.map((a) => h('div.asset-row',
-          a.type === 'audio' ? h('button.icon-btn', {
+          a.type === 'youtube' ? h('a.icon-btn', { href: a.url, target: '_blank', rel: 'noopener', title: 'Abrir en YouTube', 'aria-label': `Abrir ${a.name} en YouTube` }, icon('external-link', 16))
+          : a.type === 'audio' ? h('button.icon-btn', {
             title: 'Escuchar solo tú', 'aria-label': `Escuchar ${a.name}`,
             onclick: () => {
               if (previewAudio && previewAudio.dataset.id === a.id && !previewAudio.paused) { previewAudio.pause(); return; }
@@ -149,7 +153,7 @@ export function createLibraryPanel(app) {
             },
           }, icon('play', 16)) : icon('file-text', 16),
           h('span.asset-name', a.name),
-          h('span.muted.small', fmtSize(a.size)),
+          h('span.muted.small', a.type === 'youtube' ? 'YouTube' : fmtSize(a.size)),
           h('button.icon-btn', { title: 'Opciones', 'aria-label': `Opciones de ${a.name}`, onclick: (e) => assetMenu(a, e) }, icon('settings', 16))))));
       }
     }

@@ -208,3 +208,50 @@ export function contextMenu(x, y, items) {
 export function fileUrl(cid, file) {
   return file ? `/files/${encodeURIComponent(cid)}/${encodeURIComponent(file)}` : null;
 }
+
+// Quita tildes y mayúsculas para buscar ("ciénaga" encuentra "cienaga").
+export function normalize(s) {
+  return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+// Desplegable con buscador: escribe para filtrar, flechas para moverte, Intro para elegir.
+// items: [{ id, label, hint?, icon? }]
+export function searchPicker({ items, placeholder = 'Buscar…', onPick, emptyText = 'Nada coincide con la búsqueda', label }) {
+  const listId = `picker-${Math.random().toString(36).slice(2, 8)}`;
+  const input = h('input.input', {
+    type: 'search', placeholder, role: 'combobox', 'aria-expanded': 'false', 'aria-controls': listId,
+    'aria-autocomplete': 'list', 'aria-label': label || placeholder, autocomplete: 'off',
+  });
+  const list = h('ul.picker-list', { id: listId, role: 'listbox', hidden: true });
+  let shown = [];
+  let active = 0;
+
+  const open = () => { list.hidden = false; input.setAttribute('aria-expanded', 'true'); render(); };
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+  const pick = (item) => { if (!item) return; input.value = ''; close(); input.blur(); onPick(item); };
+
+  function render() {
+    const q = normalize(input.value.trim());
+    shown = items.filter((i) => !q || normalize(`${i.label} ${i.hint || ''}`).includes(q)).slice(0, 80);
+    active = Math.min(active, Math.max(0, shown.length - 1));
+    fill(list, ...(shown.length
+      ? shown.map((item, i) => h(`li.picker-item${i === active ? '.active' : ''}`, {
+        role: 'option', 'aria-selected': String(i === active),
+        onmousedown: (e) => { e.preventDefault(); pick(item); },
+        onmousemove: () => { if (active !== i) { active = i; render(); } },
+      }, item.icon ? icon(item.icon, 14) : null, h('span.picker-label', item.label), item.hint ? h('span.picker-hint', item.hint) : null))
+      : [h('li.picker-empty', items.length ? emptyText : 'La biblioteca no tiene nada que añadir')]));
+    list.children[active]?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  input.addEventListener('focus', open);
+  input.addEventListener('input', () => { active = 0; open(); });
+  input.addEventListener('blur', () => setTimeout(close, 120));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (list.hidden) open(); else { active = Math.min(shown.length - 1, active + 1); render(); } }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); render(); }
+    else if (e.key === 'Enter') { e.preventDefault(); pick(shown[active]); }
+    else if (e.key === 'Escape') { if (!list.hidden) { e.stopPropagation(); close(); } }
+  });
+  return h('div.picker', input, list);
+}

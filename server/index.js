@@ -45,7 +45,8 @@ const realtime = attachRealtime(io, store);
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'same-origin');
+  // YouTube exige que su reproductor incrustado reciba el origen de la página (Referer).
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
 });
 
