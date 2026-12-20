@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import https from 'node:https';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import multer from 'multer';
@@ -31,7 +32,11 @@ const loaded = store.loadAll();
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
-const server = http.createServer(app);
+// HTTPS propio (opcional): el micro y la cámara del navegador solo funcionan con https:// o en localhost.
+const certFile = process.env.HTTPS_CERT && path.resolve(ROOT, process.env.HTTPS_CERT);
+const keyFile = process.env.HTTPS_KEY && path.resolve(ROOT, process.env.HTTPS_KEY);
+const useHttps = !!(certFile && keyFile && fs.existsSync(certFile) && fs.existsSync(keyFile));
+const server = useHttps ? https.createServer({ cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) }, app) : http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 5e6, pingTimeout: 30000 });
 const realtime = attachRealtime(io, store);
 
@@ -271,7 +276,7 @@ function loadEnvFile(file) {
 server.listen(PORT, HOST, () => {
   console.log('');
   console.log('  Hoguera está encendida');
-  console.log(`  · Dirección:   http://localhost:${PORT}`);
+  console.log(`  · Dirección:   ${useHttps ? 'https' : 'http'}://localhost:${PORT}`);
   console.log(`  · Datos en:    ${DATA_DIR}`);
   console.log(`  · Campañas:    ${loaded}`);
   console.log(`  · Contraseña de administrador (para crear campañas): ${process.env.ADMIN_PASSWORD ? '(la de ADMIN_PASSWORD)' : ADMIN_PASSWORD}`);

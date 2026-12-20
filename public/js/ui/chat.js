@@ -1,5 +1,6 @@
 // Chat y dados. Las tiradas se hacen en el servidor.
 import { h, icon, md, confirmBox, fill } from '../util.js';
+import { initials } from './call.js';
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 
@@ -42,7 +43,18 @@ export function createChatPanel(app) {
     );
   };
 
-  const renderMsg = (m) => {
+  // Fila con avatar a la izquierda; los mensajes seguidos de la misma persona se agrupan.
+  const renderMsg = (m, prev) => {
+    const body = renderBody(m);
+    const grouped = prev && prev.from === m.from && prev.role === m.role && m.ts - prev.ts < 3 * 60 * 1000 && m.kind !== 'narration' && prev.kind !== 'narration';
+    if (m.kind === 'narration') return body;
+    body.classList.toggle('grouped', !!grouped);
+    return h(`div.msg-row${grouped ? '.grouped' : ''}`,
+      grouped ? h('span.msg-gutter') : h(`span.avatar.small${m.role === 'dm' ? '.dm' : ''}`, { style: { '--c': m.color }, 'aria-hidden': 'true' }, initials(m.from)),
+      body);
+  };
+
+  const renderBody = (m) => {
     const time = new Date(m.ts).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
     const who = h('span.who', { style: { color: m.color } }, m.from, m.role === 'dm' ? h('span.role', ' · DM') : null);
     const privTag = m.private ? h('span.secret-badge', icon('eye-off', 12), m.role === 'dm' ? 'Oculta' : 'Al DM') : null;
@@ -70,7 +82,7 @@ export function createChatPanel(app) {
 
   const atBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
   const renderAll = () => {
-    fill(list, ...(app.s.chat.length ? app.s.chat.map(renderMsg) : [h('p.empty', 'Aún no hay mensajes. Prueba a tirar un d20.')]));
+    fill(list, ...(app.s.chat.length ? app.s.chat.map((m, i) => renderMsg(m, app.s.chat[i - 1])) : [h('p.empty', 'Aún no hay mensajes. Prueba a tirar un d20.')]));
     list.scrollTop = list.scrollHeight;
   };
 
@@ -87,7 +99,7 @@ export function createChatPanel(app) {
   app.on('chat', (m) => {
     const stick = atBottom();
     list.querySelector('.empty')?.remove();
-    list.append(renderMsg(m));
+    list.append(renderMsg(m, app.s.chat[app.s.chat.length - 2]));
     if (stick || m.from === app.me.name) list.scrollTop = list.scrollHeight;
     if (!app.isPanelOpen('chat')) { unread++; app.emit('tabs'); }
   });

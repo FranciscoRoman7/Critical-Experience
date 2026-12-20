@@ -5,6 +5,7 @@ import { Board } from './board/board.js';
 import { attachTools } from './board/tools.js';
 import { AudioEngine } from './audio.js';
 import { buildShell } from './ui/shell.js';
+import { CallManager } from './call.js';
 
 const cid = decodeURIComponent(location.pathname.split('/')[2] || '');
 const TOKEN_KEY = `hoguera:${cid}`;
@@ -217,6 +218,7 @@ function connect(token) {
     $('#join').hidden = true;
     $('#app').hidden = false;
     if (!shellBuilt) {
+      app.call = new CallManager(app);
       buildShell(app);
       app.board = new Board($('#board'), app);
       app.tools = attachTools(app, app.board);
@@ -256,7 +258,11 @@ function connect(token) {
     const scene = app.sceneById(sceneId);
     if (!scene || scene.items.some((i) => i.id === item.id)) return;
     scene.items.push(item);
-    if (viewing(sceneId)) app.board.addItem(item);
+    if (viewing(sceneId)) {
+      app.board.addItem(item);
+      // Primer mapa de la escena: encuadrarlo para que nadie se quede mirando al vacío.
+      if (item.layer === 'map' && scene.items.filter((i) => i.layer === 'map').length === 1) setTimeout(() => app.board.fitContent(), 250);
+    }
     app.emit('items');
   });
   socket.on('item:update', ({ sceneId, id, patch, live }) => {

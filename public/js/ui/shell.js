@@ -9,6 +9,7 @@ import { createNarrativePanel } from './narrative.js';
 import { createInitiativePanel } from './initiative.js';
 import { createSettingsPanel } from './settings.js';
 import { createInspector } from './inspector.js';
+import { createCallUI } from './call.js';
 
 const COLORS = ['#f4b04a', '#e9dfc8', '#e06464', '#7fbf8a', '#6fb3e0', '#a98bf0', '#e07a9a', '#141823'];
 
@@ -16,48 +17,48 @@ export function buildShell(app) {
   buildTopbar(app);
   buildToolbar(app);
   buildSidebar(app);
+  buildEmptyState(app);
   createInspector(app, $('#inspector'));
   buildViewer(app);
   buildAudioUnlock(app);
 }
 
 // ---------- Barra superior ----------
+// Tres zonas: quién (campaña) · qué se está jugando (centrado, encima del mapa) · con quién (personas y llamada).
 function buildTopbar(app) {
   const bar = $('#topbar');
-  const title = h('div.top-title');
-  const sceneBox = h('div.scene-box');
-  const people = h('div.presence', { 'aria-label': 'Conectados' });
-  const actions = h('div.top-actions');
+  const left = h('div.top-left');
+  const center = h('div.top-center');
+  const people = h('div.presence', { 'aria-label': 'Personas en la mesa' });
+  const callControls = h('div.call-controls');
+  const utils = h('div.top-utils');
+  const right = h('div.top-right', people, callControls, h('span.top-sep', { 'aria-hidden': 'true' }), utils);
 
   const render = () => {
-    fill(title, h('span.brand-mark', 'Hoguera'), h('span.campaign-name', app.s.name));
+    fill(left, h('span.brand-mark', 'Hoguera'), h('span.campaign-name', { title: app.s.name }, app.s.name));
     const active = app.sceneById(app.s.activeSceneId);
-    if (app.isDM) {
-      const select = h('select.scene-select', {
-        'aria-label': 'Escena que estás viendo',
-        onchange: (e) => app.viewScene(e.target.value),
-        value: app.viewSceneId,
-      }, app.s.scenes.map((s) => h('option', { value: s.id }, s.id === app.s.activeSceneId ? `● ${s.name}` : s.name)));
-      const live = app.viewSceneId === app.s.activeSceneId;
-      fill(sceneBox, 
-        select,
-        live
-          ? h('span.live-chip', { title: 'Los jugadores están viendo esta escena' }, h('span.dot'), 'En juego')
-          : h('button.btn.primary.small', { onclick: () => app.send('scene:activate', { id: app.viewSceneId }) }, icon('send', 15), 'Llevar a los jugadores aquí'),
-        !live && active ? h('span.muted.small', `Jugadores en: ${active.name}`) : null,
-      );
-    } else {
-      fill(sceneBox, h('span.scene-name', active?.name || ''));
+    if (!app.isDM) {
+      fill(center, h('div.stage-title', h('span.live-dot', { 'aria-hidden': 'true' }), h('span.stage-name', active?.name || '')));
+      return;
     }
+    const live = app.viewSceneId === app.s.activeSceneId;
+    // Se ve el nombre limpio; el desplegable nativo (invisible encima) marca cuál está en juego.
+    const select = h('select', {
+      'aria-label': 'Escena que estás viendo',
+      onchange: (e) => app.viewScene(e.target.value),
+      value: app.viewSceneId,
+    }, app.s.scenes.map((s) => h('option', { value: s.id }, s.id === app.s.activeSceneId ? `${s.name} (en juego)` : s.name)));
+    const picker = h('label.stage-picker', { title: 'Cambiar la escena que ves (los jugadores no se mueven)' },
+      h('span.stage-name', app.scene()?.name || ''), icon('chevron-down', 15), select);
+    fill(center, h(`div.stage-title${live ? '' : '.preparing'}`,
+      live ? h('span.live-dot', { 'aria-hidden': 'true', title: 'Los jugadores ven esta escena' }) : h('span.prep-dot', { 'aria-hidden': 'true', title: 'Solo tú ves esta escena' }),
+      picker,
+      live
+        ? h('span.stage-note', 'En juego')
+        : h('button.btn.primary.small', { onclick: () => app.send('scene:activate', { id: app.viewSceneId }), title: active ? `Ahora están en «${active.name}»` : '' }, icon('send', 14), 'Llevar a los jugadores aquí')));
   };
 
-  const renderPeople = () => {
-    fill(people, ...app.presence.map((p) => h(`span.avatar${p.role === 'dm' ? '.dm' : ''}`, {
-      style: { '--c': p.color }, title: `${p.name}${p.role === 'dm' ? ' (DM)' : ''}`,
-    }, initials(p.name))));
-  };
-
-  const renderActions = () => {
+  const renderUtils = () => {
     const btns = [];
     if (app.isDM) {
       btns.push(h(`button.icon-btn${app.previewPlayer ? '.on' : ''}`, {
@@ -76,49 +77,58 @@ function buildTopbar(app) {
     }
     const muted = app.audio?.local.muted;
     btns.push(h('button.icon-btn', {
-      title: muted ? 'Activar sonido' : 'Silenciar en este dispositivo',
-      onclick: () => { app.audio.unlock(); app.audio.setLocal({ muted: !app.audio.local.muted }); renderActions(); },
+      title: muted ? 'Activar la música de la mesa' : 'Silenciar la música de la mesa en este dispositivo',
+      onclick: () => { app.audio.unlock(); app.audio.setLocal({ muted: !app.audio.local.muted }); renderUtils(); },
     }, icon(muted ? 'volume-x' : 'volume-2')));
     btns.push(h('button.icon-btn', { title: 'Pantalla completa', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()) }, icon('maximize')));
-    fill(actions, ...btns);
+    fill(utils, ...btns);
   };
 
-  fill(bar, title, sceneBox, h('div.spacer'), people, actions);
-  app.on('init', () => { render(); renderPeople(); renderActions(); });
+  fill(bar, left, center, right);
+  createCallUI(app, { people, controls: callControls, stage: $('#call-stage') });
+  app.on('init', () => { render(); renderUtils(); });
   app.on('scenes', render);
+  app.on('viewScene', render);
   app.on('name', render);
-  app.on('presence', renderPeople);
-  app.on('preview', renderActions);
-}
-
-function initials(name) {
-  return String(name).split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  app.on('preview', renderUtils);
 }
 
 // ---------- Herramientas ----------
 function buildToolbar(app) {
   const bar = $('#toolbar');
   const opts = $('#tool-options');
-  const TOOLS = [
-    { id: 'select', label: 'Seleccionar y mover', key: 'V', icon: 'mouse-pointer-2' },
-    { id: 'ruler', label: 'Medir', key: 'R', icon: 'ruler' },
-    { id: 'draw', label: 'Dibujar', key: 'D', icon: 'pencil' },
-    { id: 'ping', label: 'Señalar', key: 'P', icon: 'crosshair' },
-    { id: 'fog', label: 'Niebla de guerra', key: 'F', icon: 'cloud-fog', dm: true },
-    { id: 'text', label: 'Texto en el mapa', key: 'T', icon: 'type', dm: true },
+  // Grupos: moverse y señalar · medir y anotar · herramientas del DM (tinta secreta).
+  const GROUPS = [
+    { tools: [{ id: 'select', label: 'Seleccionar y mover', key: 'V', icon: 'mouse-pointer-2' }, { id: 'ping', label: 'Señalar', key: 'P', icon: 'crosshair' }] },
+    { tools: [{ id: 'ruler', label: 'Medir', key: 'R', icon: 'ruler' }, { id: 'draw', label: 'Dibujar', key: 'D', icon: 'pencil' }] },
+    { dm: true, label: 'Solo DM', tools: [{ id: 'fog', label: 'Niebla de guerra', key: 'F', icon: 'cloud-fog' }, { id: 'text', label: 'Texto en el mapa', key: 'T', icon: 'type' }] },
   ];
 
+  const toolBtn = (t) => h(`button.tool${app.tool === t.id ? '.on' : ''}`, {
+    title: `${t.label} (${t.key})`, 'aria-label': t.label, 'aria-pressed': String(app.tool === t.id),
+    onclick: () => app.setTool(t.id),
+  }, icon(t.icon, 20), h('kbd.tool-key', t.key));
+
   const render = () => {
-    fill(bar, 
-      ...TOOLS.filter((t) => !t.dm || app.isDM).map((t) => h(`button.tool${app.tool === t.id ? '.on' : ''}${t.dm ? '.secret' : ''}`, {
-        title: `${t.label} (${t.key})`, 'aria-label': t.label, 'aria-pressed': String(app.tool === t.id),
-        onclick: () => app.setTool(t.id),
-      }, icon(t.icon, 20))),
+    fill(bar,
+      ...GROUPS.filter((g) => !g.dm || app.isDM).map((g) => h(`div.tool-group${g.dm ? '.secret' : ''}`, { role: 'group', 'aria-label': g.label || undefined }, g.tools.map(toolBtn))),
       h('div.spacer'),
       h('button.tool', { title: 'Encuadrar el mapa', 'aria-label': 'Encuadrar el mapa', onclick: () => app.board.fitContent() }, icon('maximize', 20)),
     );
     renderOptions();
   };
+
+  // Las opciones aparecen como una pestaña que sale de la herramienta activa.
+  const positionOptions = () => {
+    const btn = bar.querySelector('.tool.on');
+    if (!btn || opts.hidden) return;
+    const wrap = $('#board-wrap').getBoundingClientRect();
+    const r = btn.getBoundingClientRect();
+    const top = r.top - wrap.top + r.height / 2 - opts.offsetHeight / 2;
+    opts.style.top = `${Math.max(8, Math.min(top, wrap.height - opts.offsetHeight - 8))}px`;
+    opts.style.setProperty('--notch', `${Math.max(12, r.top - wrap.top + r.height / 2 - Math.max(8, top))}px`);
+  };
+  window.addEventListener('resize', positionOptions);
 
   const seg = (items, current, onPick) => h('div.seg', { role: 'group' }, items.map(([value, label, ic]) => h(`button${current === value ? '.on' : ''}`, {
     title: label, 'aria-pressed': String(current === value), onclick: () => onPick(value),
@@ -167,7 +177,9 @@ function buildToolbar(app) {
       content = [h('span.opt-label', 'Haz clic para señalar un punto a todos. Con la herramienta de selección, doble clic en el vacío hace lo mismo.')];
     }
     opts.hidden = !content;
+    opts.classList.toggle('secret', t === 'fog' || t === 'text');
     fill(opts, ...(content || []).flat().filter(Boolean));
+    requestAnimationFrame(positionOptions);
   }
 
   app.on('tool', render);
@@ -183,12 +195,12 @@ function buildSidebar(app) {
   const panelHost = h('div.panel-host');
   const panels = [
     createChatPanel(app),
-    createScenesPanel(app),
-    createLibraryPanel(app),
     createMusicPanel(app),
     createHandoutsPanel(app),
-    createNarrativePanel(app),
     createInitiativePanel(app),
+    createScenesPanel(app),
+    createLibraryPanel(app),
+    createNarrativePanel(app),
     createSettingsPanel(app),
   ];
   let current = localStorage.getItem('hoguera:panel') || 'chat';
@@ -198,8 +210,7 @@ function buildSidebar(app) {
 
   const render = () => {
     if (!visible().some((p) => p.id === current)) current = 'chat';
-    fill(tabs, 
-      ...visible().map((p) => h(`button.tab${p.id === current ? '.on' : ''}${p.dmOnly ? '.secret' : ''}`, {
+    const tab = (p) => h(`button.tab${p.id === current ? '.on' : ''}${p.dmOnly ? '.secret' : ''}`, {
         role: 'tab', 'aria-selected': String(p.id === current), title: p.label, 'aria-label': p.label,
         onclick: () => {
           // Pulsar la pestaña abierta pliega el panel para ganar espacio de mapa.
@@ -209,8 +220,15 @@ function buildSidebar(app) {
           localStorage.setItem('hoguera:panel', current);
           render();
         },
-      }, icon(p.icon, 19), p.badge?.() ? h('span.badge', p.badge()) : null)),
+      }, icon(p.icon, 19), p.badge?.() ? h('span.badge', p.badge()) : null);
+    const shared = visible().filter((p) => !p.dmOnly && p.id !== 'settings');
+    const secret = visible().filter((p) => p.dmOnly);
+    const settings = visible().find((p) => p.id === 'settings');
+    fill(tabs,
+      h('div.tab-group', shared.map(tab)),
+      secret.length ? h('div.tab-group.secret', { 'aria-label': 'Solo DM' }, secret.map(tab)) : null,
       h('div.spacer'),
+      settings ? tab(settings) : null,
       h('button.tab', { title: wide ? 'Estrechar panel' : 'Ensanchar panel', onclick: () => { wide = !wide; localStorage.setItem('hoguera:wide', wide ? '1' : '0'); side.classList.toggle('wide', wide); render(); } }, icon(wide ? 'panel-right-close' : 'panel-right-open', 19)),
     );
     for (const p of panels) p.el.hidden = p.id !== current;
@@ -225,6 +243,22 @@ function buildSidebar(app) {
   app.on('tabs', render);
   app.openPanel = (id) => { current = id; side.classList.remove('collapsed'); render(); };
   app.isPanelOpen = (id) => current === id && !side.classList.contains('collapsed') && !document.hidden;
+}
+
+// ---------- Escena vacía: indica el siguiente paso ----------
+function buildEmptyState(app) {
+  const box = $('#board-empty');
+  const render = () => {
+    const scene = app.scene();
+    const visible = scene ? scene.items.filter((i) => !i.hidden || (app.isDM && !app.previewPlayer)) : [];
+    box.hidden = visible.length > 0;
+    if (!box.hidden) {
+      fill(box, app.isDM && !app.previewPlayer
+        ? [h('p.empty-title', 'Escena vacía'), h('p.empty-text', 'Suelta aquí un mapa o elige uno de la biblioteca.'), h('button.btn.primary', { onclick: () => app.openPanel('library') }, icon('image', 16), 'Abrir la biblioteca')]
+        : [h('p.empty-title', 'El DM está preparando la escena'), h('p.empty-text', 'En cuanto ponga el mapa, aparecerá aquí.')]);
+    }
+  };
+  for (const evt of ['init', 'items', 'viewScene', 'scenes', 'preview']) app.on(evt, render);
 }
 
 // ---------- Visor de documentos (lo que el DM enseña) ----------

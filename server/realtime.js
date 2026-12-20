@@ -28,6 +28,19 @@ export function attachRealtime(io, store) {
   const roomPl = (cid) => `c:${cid}:pl`;
   const roomUser = (cid, name) => `c:${cid}:u:${name}`;
 
+  // Llamadas de voz/vídeo: quién está dentro de cada campaña (solo en memoria).
+  const calls = new Map(); // cid → Map(socketId → { id, name, role, color, mic, cam, deaf })
+  const callOf = (cid) => { if (!calls.has(cid)) calls.set(cid, new Map()); return calls.get(cid); };
+  const roster = (cid) => [...callOf(cid).values()];
+  const iceServers = () => {
+    const list = [];
+    const stun = (process.env.STUN_URLS ?? 'stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478').split(',').map((u) => u.trim()).filter(Boolean);
+    if (stun.length) list.push({ urls: stun });
+    const turn = (process.env.TURN_URLS || '').split(',').map((u) => u.trim()).filter(Boolean);
+    if (turn.length) list.push({ urls: turn, username: process.env.TURN_USERNAME || '', credential: process.env.TURN_CREDENTIAL || '' });
+    return list;
+  };
+
   const socketsIn = (room) => {
     const ids = io.sockets.adapter.rooms.get(room);
     return ids ? [...ids].map((id) => io.sockets.sockets.get(id)).filter(Boolean) : [];
@@ -122,6 +135,7 @@ export function attachRealtime(io, store) {
     c0.players[name] = { color: socket.data.color, role, lastSeen: Date.now() };
     socket.emit('init', { me: { name, role, color: socket.data.color }, state: viewFor(c0, role, name), serverTime: Date.now() });
     io.to(roomAll(cid)).emit('presence', presence(cid));
+    socket.emit('call:roster', roster(cid));
 
     const fail = (ack, text) => {
       if (typeof ack === 'function') ack({ ok: false, error: text });
@@ -578,8 +592,50 @@ export function attachRealtime(io, store) {
       push(c, ['assets', 'audioDm']);
     });
 
+    // ---------- Llamada de voz y vídeo (señalización WebRTC) ----------
+    // El audio y el vídeo viajan directamente entre navegadores; el servidor solo presenta a unos con otros.
+    const leaveCall = () => {
+      const call = callOf(cid);
+      if (!call.delete(socket.id)) return;
+      io.to(roomAll(cid)).emit('call:roster', roster(cid));
+    };
+
+    socket.on('call:config', (_p, ack) => typeof ack === 'function' && ack({ ok: true, iceServers: iceServers() }));
+
+    on('call:join', {}, (c, { mic, cam }) => {
+      const call = callOf(cid);
+      if (call.size >= 16 && !call.has(socket.id)) return { ok: false, error: 'La llamada está llena (16 personas)' };
+      const peers = [...call.values()];
+      call.set(socket.id, { id: socket.id, name, role, color: socket.data.color, mic: !!mic, cam: !!cam, deaf: false });
+      io.to(roomAll(cid)).emit('call:roster', roster(cid));
+      return { ok: true, peers };
+    });
+
+    on('call:leave', {}, () => { leaveCall(); return { ok: true }; });
+
+    on('call:state', {}, (c, patch) => {
+      const me = callOf(cid).get(socket.id);
+      if (!me) return;
+      for (const k of ['mic', 'cam', 'deaf']) if (k in patch) me[k] = !!patch[k];
+      io.to(roomAll(cid)).emit('call:roster', roster(cid));
+    });
+
+    socket.on('call:signal', ({ to, data } = {}) => {
+      const call = callOf(cid);
+      if (!call.has(socket.id) || !call.has(to) || !data || typeof data !== 'object') return;
+      const size = JSON.stringify(data).length;
+      if (size > 100000) return;
+      io.to(to).emit('call:signal', { from: socket.id, data });
+    });
+
+    on('call:mute', { dm: true }, (c, { id }) => {
+      if (!callOf(cid).has(id)) return;
+      io.to(id).emit('call:force-mute', { by: name });
+    });
+
     // ---------- Desconexión ----------
     socket.on('disconnect', () => {
+      leaveCall();
       const c = C();
       if (!c) return;
       if (c.players[name]) c.players[name].lastSeen = Date.now();

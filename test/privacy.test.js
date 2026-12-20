@@ -118,3 +118,48 @@ test('flujo completo con filtrado por rol', async () => {
   dm.s.close();
   pl.s.close();
 });
+
+test('llamada: solo se reenvían señales entre quienes están dentro', async () => {
+  const { data: created } = await post('/api/campaigns', { adminPassword: 'admin-test', name: 'Llamadas', playerPassword: 'jugar', dmPassword: 'dirigir' });
+  const cid = created.id;
+  const tok = async (name, pw) => (await post(`/api/c/${cid}/join`, { name, password: pw })).data.token;
+  const dm = await connect(await tok('Fran', 'dirigir'));
+  const ana = await connect(await tok('Ana', 'jugar'));
+  const leo = await connect(await tok('Leo', 'jugar'));
+  const ask = (c, ev, data) => new Promise((r) => c.s.emit(ev, data, r));
+
+  const cfg = await ask(dm, 'call:config', {});
+  assert.ok(Array.isArray(cfg.iceServers) && cfg.iceServers.length >= 1);
+
+  const j1 = await ask(dm, 'call:join', { mic: true });
+  assert.deepEqual(j1.peers, []);
+  const j2 = await ask(ana, 'call:join', { mic: true });
+  assert.equal(j2.peers.length, 1);
+  assert.equal(j2.peers[0].name, 'Fran');
+  await wait(80);
+  // Leo no está en la llamada, pero ve quién está dentro.
+  const roster = leo.received.filter((r) => r.ev === 'call:roster').at(-1).data;
+  assert.deepEqual(roster.map((r) => r.name).sort(), ['Ana', 'Fran']);
+
+  ana.s.emit('call:signal', { to: dm.s.id, data: { sdp: { type: 'offer', sdp: 'v=0' } } });
+  leo.s.emit('call:signal', { to: dm.s.id, data: { sdp: { type: 'offer', sdp: 'intruso' } } });
+  await wait(100);
+  const signals = dm.received.filter((r) => r.ev === 'call:signal');
+  assert.equal(signals.length, 1);
+  assert.equal(signals[0].data.from, ana.s.id);
+
+  // Solo el DM puede silenciar a otro.
+  ana.s.emit('call:mute', { id: dm.s.id });
+  dm.s.emit('call:mute', { id: ana.s.id });
+  await wait(80);
+  assert.ok(!dm.received.some((r) => r.ev === 'call:force-mute'));
+  assert.ok(ana.received.some((r) => r.ev === 'call:force-mute'));
+
+  // Al desconectarse, sale de la llamada.
+  ana.s.close();
+  await wait(120);
+  const after = leo.received.filter((r) => r.ev === 'call:roster').at(-1).data;
+  assert.deepEqual(after.map((r) => r.name), ['Fran']);
+  dm.s.close();
+  leo.s.close();
+});

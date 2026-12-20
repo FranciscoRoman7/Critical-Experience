@@ -1,5 +1,5 @@
 // Inspector: propiedades del objeto seleccionado en el tablero.
-import { h, icon, fill } from '../util.js';
+import { h, icon, fill, fileUrl } from '../util.js';
 import { cellBox, snapCenter } from '../board/grid.js';
 
 const RINGS = [null, '#f4b04a', '#e06464', '#7fbf8a', '#6fb3e0', '#a98bf0', '#e9dfc8'];
@@ -38,7 +38,8 @@ function dmControls(app, item) {
   const kindName = item.kind === 'image' ? ({ map: 'Mapa', prop: 'Decorado', token: 'Ficha' }[item.layer] || 'Imagen') : item.kind === 'text' ? 'Texto' : 'Dibujo';
 
   const head = h('div.insp-head',
-    h('strong', item.label || kindName),
+    item.kind === 'image' ? h('img.insp-thumb', { src: fileUrl(app.cid, item.src), alt: '' }) : h('span.insp-kind', icon(item.kind === 'text' ? 'type' : 'pencil', 16)),
+    h('div.insp-title', h('strong', item.label || kindName), h('span.muted.small', kindName)),
     item.hidden ? h('span.secret-badge', icon('eye-off', 13), 'Solo tú lo ves') : null,
     h('button.icon-btn', { title: 'Cerrar', 'aria-label': 'Cerrar', onclick: () => app.select(null) }, icon('x', 16)));
 
