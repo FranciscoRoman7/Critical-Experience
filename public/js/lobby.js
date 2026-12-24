@@ -226,10 +226,6 @@ async function dashboard(state) {
     campaigns.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     grid.removeAttribute('aria-busy');
     const tiles = campaigns.map((c, i) => card(c, i, i === 0 && campaigns.length > 1));
-    const directs = campaigns.filter((c) => c.role === 'dm').length;
-    sub.textContent = campaigns.length
-      ? [directs ? `${directs} que diriges` : '', campaigns.length - directs ? `${campaigns.length - directs} en las que juegas` : ''].filter(Boolean).join(' y ')
-      : '';
     if (user.canCreate) tiles.push(newTile(tiles.length, !campaigns.length));
     if (!campaigns.length) {
       sub.textContent = user.canCreate ? 'Todavía no tienes campañas.' : 'Cuando entres en una mesa con tu cuenta, aparecerá aquí.';
