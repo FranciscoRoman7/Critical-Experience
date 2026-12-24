@@ -807,3 +807,37 @@ body.preview-player #board-wrap::before { content: 'Vista de jugador'; position:
   .campaign-card { transform: none !important; }
   .float-die { transform: translateY(calc(var(--x) * 0.8)); }
 }
+
+/* ---------- Dados en ventana flotante ---------- */
+.float-win { position: fixed; z-index: 46; display: flex; flex-direction: column; min-width: 300px; min-height: 220px; max-width: 92vw; max-height: 92vh;
+  background: var(--stone); border: 1px solid rgba(98, 112, 148, 0.75); border-radius: 16px; overflow: hidden; resize: both;
+  box-shadow: 0 24px 50px -16px rgba(4, 6, 12, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.2); }
+.float-win[hidden] { display: none; }
+.float-win.compact { resize: horizontal; min-height: 0; }
+.float-win.min { resize: none; min-width: 0; min-height: 0; border-radius: 999px; }
+.float-win.dragging { opacity: 0.92; box-shadow: 0 30px 60px -14px rgba(4, 6, 12, 0.95), 0 0 0 1px rgba(244, 176, 74, 0.5); }
+.float-win.flash { animation: float-flash 0.9s ease-out; }
+@keyframes float-flash { 0%, 60% { box-shadow: 0 0 0 4px rgba(244, 176, 74, 0.7), 0 24px 50px -16px rgba(4, 6, 12, 0.85); } }
+.float-head { flex: none; display: flex; align-items: center; gap: 7px; padding: 6px 6px 6px 10px; background: linear-gradient(180deg, var(--stone-2), var(--stone)); border-bottom: 1px solid var(--line); cursor: grab; user-select: none; touch-action: none; color: var(--parchment); }
+.float-win.dragging .float-head { cursor: grabbing; }
+.float-head > .ico { color: var(--ember); }
+.float-head strong { font: 400 18px var(--serif); }
+.float-grip { color: var(--parchment-dim); display: inline-flex; }
+.float-head .icon-btn { width: 30px; height: 30px; }
+.float-last { display: none; font: 700 14px var(--serif); color: var(--ember-ink); background: var(--ember); border-radius: 999px; padding: 1px 9px; }
+.float-win.min .float-last:not(:empty) { display: inline-block; }
+.float-badge { font: 700 11px/18px var(--sans); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--blood); color: #fff; text-align: center; }
+.float-badge[hidden] { display: none; }
+.float-win.min .float-head { border-bottom: 0; padding: 5px 6px 5px 12px; cursor: pointer; }
+.float-win.min .float-body, .float-win.min .float-head .icon-btn:not(:last-child) { display: none; }
+.float-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 14px; }
+.float-body .chat-list { flex: 1; min-height: 60px; }
+.float-win.compact .float-body .chat-list { flex: none; max-height: 168px; }
+.float-body .dice-tray { padding-top: 12px; }
+.dice-away { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; color: var(--parchment-dim); padding: 30px 10px; }
+.dice-away .die-shape { color: var(--ember); opacity: 0.7; }
+.dice-away p { margin: 0; max-width: 28ch; }
+.dice-away-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.panel-head .undock[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .float-win.flash { animation: none; } }
+.float-head:focus-visible { outline: 2px solid var(--ember); outline-offset: -2px; }

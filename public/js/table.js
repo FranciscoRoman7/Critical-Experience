@@ -424,7 +424,7 @@ function wireBoardEvents() {
 
   document.addEventListener('keydown', (e) => {
     const t = e.target;
-    if (t.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('.overlay')) return;
+    if (t.closest?.('input, textarea, select, [contenteditable="true"], [data-own-keys]') || document.querySelector('.overlay')) return;
     if (e.key === ' ') { app.board.spaceDown = true; app.board.container.classList.add('panning'); e.preventDefault(); return; }
     const sel = app.selectedId ? app.itemById(app.selectedId) : null;
     const k = e.key.toLowerCase();
