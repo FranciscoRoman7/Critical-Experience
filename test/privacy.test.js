@@ -360,3 +360,35 @@ test('música: sin repetir, repetir lista y repetir pista', async () => {
   assert.deepEqual([music().trackId, music().playing], [A.id, false]);
   dm.s.close();
 });
+
+test('iniciativa: pasar turno, rondas y turno propio del jugador', async () => {
+  const { data: created } = await post('/api/campaigns', { adminPassword: 'admin-test', name: 'Combate', playerPassword: 'jugar', dmPassword: 'dirigir' });
+  const cid = created.id;
+  const dm = await connect((await post(`/api/c/${cid}/join`, { name: 'Fran', password: 'dirigir' })).data.token);
+  const pl = await connect((await post(`/api/c/${cid}/join`, { name: 'Ana', password: 'jugar' })).data.token);
+  const ask = (sock, ev, payload) => new Promise((r) => sock.s.emit(ev, payload, r));
+  const sceneId = dm.init.state.activeSceneId;
+  dm.s.emit('item:add', { sceneId, item: { id: 'ficha-ana-01', kind: 'image', layer: 'token', src: 'x.png', x: 0, y: 0, w: 70, h: 70, owner: 'Ana', label: 'Arwen' } });
+  dm.s.emit('initiative:set', { initiative: { round: 1, turn: 0, entries: [
+    { id: 'gob', name: 'Goblin', value: 15 },
+    { id: 'arw', name: 'Arwen', value: 12, itemId: 'ficha-ana-01' },
+  ] } });
+  await wait(150);
+
+  // Ana no puede pasar el turno del goblin.
+  assert.equal((await ask(pl, 'initiative:next', { expectId: 'gob' })).ok, false);
+  // El DM pasa: le toca a Arwen.
+  assert.deepEqual(await ask(dm, 'initiative:next', { expectId: 'gob' }), { ok: true, turn: 1, round: 1 });
+  // Dos pulsaciones a la vez: la segunda llega tarde y no pasa otro turno.
+  assert.equal((await ask(dm, 'initiative:next', { expectId: 'gob' })).stale, true);
+  // Ana termina su turno: se da la vuelta y empieza la ronda 2.
+  assert.deepEqual(await ask(pl, 'initiative:next', { expectId: 'arw' }), { ok: true, turn: 0, round: 2 });
+  // Volver atrás solo el DM.
+  assert.equal((await ask(pl, 'initiative:next', { dir: -1 })).ok, false);
+  assert.deepEqual(await ask(dm, 'initiative:next', { dir: -1 }), { ok: true, turn: 1, round: 1 });
+  await wait(100);
+  const last = pl.received.filter((r) => r.ev === 'patch' && r.data.initiative).at(-1).data.initiative;
+  assert.deepEqual([last.round, last.turn, last.entries.length], [1, 1, 2]);
+  dm.s.close();
+  pl.s.close();
+});

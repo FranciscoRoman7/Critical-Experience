@@ -512,19 +512,37 @@ body.preview-player #board-wrap::before { content: 'Vista de jugador'; position:
 .read-aloud { font: 400 17px/1.6 var(--serif); color: var(--parchment); max-width: 68ch; }
 
 /* Iniciativa */
-.round { font: italic 400 16px var(--serif); color: var(--ember); }
-.ini-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Iniciativa: ronda y turno arriba, el botón de pasar turno como acción principal */
+.ini-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.float-body .ini-body { flex: 1; overflow-y: auto; }
+.ini-status { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--night); border: 1px solid var(--line); }
+.ini-round { display: flex; flex-direction: column; align-items: center; min-width: 58px; padding-right: 14px; border-right: 1px solid var(--line); }
+.ini-round span, .ini-current > span:first-child { font-size: 12.5px; color: var(--parchment-dim); }
+.ini-round strong { font: 700 34px/1 var(--serif); color: var(--ember); font-variant-numeric: tabular-nums; }
+.ini-current { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ini-who { display: inline-flex; align-items: center; gap: 6px; font: 400 22px/1.15 var(--serif); color: var(--parchment); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ini-who.muted { color: var(--parchment-dim); font-style: italic; }
+.ini-who .ico { color: var(--secret); }
+.mine-tag { font: 700 11.5px var(--sans); color: var(--ember-ink); background: var(--ember); border-radius: 999px; padding: 1px 7px; }
+.ini-next { font-size: 13px; color: var(--parchment-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ini-actions { display: flex; gap: 6px; }
+.ini-actions .pass-btn { flex: 1; justify-content: center; padding: 10px 14px; font-size: 15px; }
+.btn.icon-only { padding: 8px 10px; }
 .ini-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-.ini-list li { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: var(--r-s); border-left: 3px solid transparent; }
+.ini-list li { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: var(--r-s); border-left: 3px solid transparent; transition: background 0.25s; }
 .ini-list li.current { background: rgba(244, 176, 74, 0.12); border-left-color: var(--ember); }
 .ini-list li.secret { border-left-style: dashed; border-left-color: var(--secret); }
 .ini-list li.current.secret { border-left-color: var(--ember); }
+.ini-list li.mine .ini-name::after { content: ' (tú)'; color: var(--ember); font-size: 13px; }
 .ini-list.readonly li { padding: 7px 8px; }
 .ini-value { font: 700 18px var(--serif); width: 34px; text-align: center; color: var(--parchment-dim); }
 .ini-list li.current .ini-value { color: var(--ember); }
-.ini-name { border: 0; background: transparent; cursor: pointer; text-align: left; font-size: 15px; padding: 0; }
+.ini-name { border: 0; background: transparent; cursor: pointer; text-align: left; font-size: 15px; padding: 0; color: var(--parchment); }
 .ini-name:disabled { cursor: default; }
+.ini-more { display: flex; flex-direction: column; gap: 6px; }
 .ini-add { display: flex; gap: 4px; margin-top: 4px; }
+.float-win.compact .ini-list, .float-win.compact .ini-more, .float-win.compact .ini-body > .empty { display: none; }
+.dice-away > .ico { color: var(--ember); opacity: 0.7; }
 
 /* Ajustes */
 .snap-list { display: flex; flex-direction: column; gap: 4px; }

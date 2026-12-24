@@ -3,6 +3,7 @@ import { io } from '/socket.io/socket.io.esm.min.js';
 import { $, h, toast, uid, contextMenu, promptBox, fill } from './util.js';
 import { diceBackdrop, spinnerDie } from './ui/flair.js';
 import { watchUpdates } from './ui/update.js';
+import { sortInitiative } from './ui/initiative.js';
 import { Board } from './board/board.js';
 import { attachTools } from './board/tools.js';
 import { AudioEngine } from './audio.js';
@@ -481,6 +482,7 @@ export function addToInitiative(item) {
   const ini = app.s.initiative;
   if (item && ini.entries.some((e) => e.itemId === item.id)) return toast('Ya está en la iniciativa', 'info');
   ini.entries.push({ id: uid(), name: item?.label || 'Criatura', value: 0, itemId: item?.id || null, hidden: !!item?.hidden });
+  sortInitiative(ini);
   app.send('initiative:set', { initiative: ini });
   app.emit('initiative', ini);
   toast(`${item?.label || 'Criatura'} añadida a la iniciativa`, 'info', 1800);

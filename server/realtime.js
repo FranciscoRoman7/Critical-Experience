@@ -528,6 +528,24 @@ export function attachRealtime(io, store, { build = null } = {}) {
     });
 
     // ---------- Iniciativa ----------
+    // Pasar turno: el DM siempre; un jugador solo cuando es el turno de una ficha suya.
+    // expectId evita pasar dos turnos si dos personas pulsan a la vez.
+    const ownsEntry = (c, entry) => !!entry?.itemId && c.scenes.some((sc) => sc.items.some((i) => i.id === entry.itemId && i.owner === name));
+    on('initiative:next', {}, (c, { dir = 1, expectId } = {}) => {
+      const I = c.initiative;
+      if (!I.entries.length) return { ok: false, error: 'No hay nadie en la iniciativa' };
+      const current = I.entries[I.turn];
+      if (expectId && current?.id !== expectId) return { ok: true, stale: true };
+      if (!isDM && (dir !== 1 || !ownsEntry(c, current))) return { ok: false, error: 'Solo puedes pasar tu propio turno' };
+      let t = I.turn + (dir < 0 ? -1 : 1);
+      if (t >= I.entries.length) { t = 0; I.round = Math.min(9999, I.round + 1); }
+      if (t < 0) { t = I.entries.length - 1; I.round = Math.max(1, I.round - 1); }
+      I.turn = t;
+      store.touch(cid);
+      push(c, ['initiative']);
+      return { ok: true, turn: t, round: I.round };
+    });
+
     on('initiative:set', { dm: true }, (c, { initiative }) => {
       c.initiative = sanitizeInitiative(initiative);
       store.touch(cid);
