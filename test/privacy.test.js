@@ -345,5 +345,18 @@ test('música: sin repetir, repetir lista y repetir pista', async () => {
   dm.s.emit('audio:set', { channel: 'music', patch: { repeat: 'nada' } });
   await wait(80);
   assert.equal(music().repeat, 'off');
+
+  // Una pista que no está en ninguna lista: con «Repetir lista» vuelve a empezar; si no, se para.
+  dm.s.emit('audio:playlist', { channel: 'music', ids: [] });
+  dm.s.emit('audio:set', { channel: 'music', patch: { trackId: A.id, repeat: 'all' } });
+  await wait(100);
+  dm.s.emit('audio:next', { channel: 'music', fromTrackId: A.id, auto: true });
+  await wait(100);
+  assert.deepEqual([music().trackId, music().playing, music().position], [A.id, true, 0]);
+  dm.s.emit('audio:set', { channel: 'music', patch: { repeat: 'off' } });
+  await wait(80);
+  dm.s.emit('audio:next', { channel: 'music', fromTrackId: A.id, auto: true });
+  await wait(100);
+  assert.deepEqual([music().trackId, music().playing], [A.id, false]);
   dm.s.close();
 });

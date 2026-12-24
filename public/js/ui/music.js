@@ -60,9 +60,17 @@ export function createMusicPanel(app) {
     const pos = app.audio.expected(name);
     const seek = h('input.seek', { type: 'range', min: 0, max: dur || 1, step: 0.5, value: pos, disabled: !hasTrack(st), 'aria-label': `Posición de ${CHANNEL_LABEL[name]}`, onchange: (e) => set({ position: Number(e.target.value) }) });
     const time = h('span.time', `${fmtTime(pos)} / ${fmtTime(dur)}`);
+    // La barra solo deja de moverse mientras la arrastras. Antes se quedaba quieta todo el rato
+    // que tenía el foco (tras tocarla), y al dar la vuelta una pista en bucle parecía llena.
+    let dragging = false;
+    seek.addEventListener('pointerdown', () => { dragging = true; });
+    const release = () => { dragging = false; };
+    seek.addEventListener('pointerup', release);
+    seek.addEventListener('pointercancel', release);
+    seek.addEventListener('change', release);
     timers.push(() => {
       const d = app.audio.duration(name), p = app.audio.expected(name);
-      if (document.activeElement !== seek) { seek.max = d || 1; seek.value = p; }
+      if (!dragging) { seek.max = d || 1; seek.value = p; }
       time.textContent = `${fmtTime(p)} / ${fmtTime(d)}`;
     });
 
@@ -276,15 +284,16 @@ export function createMusicPanel(app) {
   const rerender = safeRender(el, () => {
     const a = document.activeElement;
     const inside = el.contains(a);
-    if (inside && (a.type === 'range' || a.closest('.picker'))) return;
-    const label = inside && ['search', 'url', 'text'].includes(a.type) ? a.getAttribute('aria-label') : null;
-    const caret = label ? [a.selectionStart, a.selectionEnd] : null;
+    if (inside && a.closest('.picker')) return;
+    // Mientras arrastras un deslizador, safeRender espera a que lo sueltes.
+    const label = inside && ['search', 'url', 'text', 'range'].includes(a.type) ? a.getAttribute('aria-label') : null;
+    const caret = label && a.type !== 'range' ? [a.selectionStart, a.selectionEnd] : null;
     render();
     if (!label) return;
     const again = body.querySelector(`[aria-label="${CSS.escape(label)}"]`);
     if (!again) return;
     again.focus({ preventScroll: true });
-    try { again.setSelectionRange(...caret); } catch { /* type=url no admite selección */ }
+    if (caret) try { again.setSelectionRange(...caret); } catch { /* type=url no admite selección */ }
   });
   app.on('init', render);
   app.on('audio', rerender);

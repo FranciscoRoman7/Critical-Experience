@@ -410,7 +410,17 @@ export function attachRealtime(io, store, { build = null } = {}) {
       if (!ch) return;
       if (fromTrackId && fromTrackId !== ch.trackId) return; // otro DM ya avanzó
       const list = c.audio.playlists[channel].filter((id) => audioAsset(c, id));
-      if (!list.length) return;
+      if (!list.length) {
+        // La pista que suena no está en ninguna lista: al acabar, con «Repetir lista» vuelve a
+        // empezar ella sola; si no, se para (antes se quedaba «sonando» en silencio).
+        if (!auto) return;
+        const current = audioAsset(c, ch.trackId);
+        if (ch.repeat === 'all' && current) { setTrack(ch, current); ch.playing = true; }
+        else { ch.playing = false; ch.position = 0; ch.updatedAt = Date.now(); }
+        store.touch(cid);
+        push(c, ['audio']);
+        return;
+      }
       const idx = list.indexOf(ch.trackId);
       let next = idx + (dir < 0 ? -1 : 1);
       // Al acabar la lista: con «Repetir lista» vuelve a la primera; si no, se para.
