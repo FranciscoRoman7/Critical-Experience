@@ -73,7 +73,7 @@ export function createCallUI(app, { people, controls, stage }) {
       body: [
         h('p', 'Los navegadores solo dejan usar el micrófono y la cámara en páginas seguras: las que empiezan por https:// o las abiertas en el propio servidor (localhost).'),
         h('p', `Ahora mismo la mesa está abierta como ${location.origin}.`),
-        h('p', 'Para la llamada, entrad con la dirección https de Cloudflare Tunnel o de Caddy, o activa el https de Hoguera en el archivo .env. Está explicado en el README, en el apartado de la llamada.'),
+        h('p', 'Para la llamada, entrad con la dirección https de Cloudflare Tunnel o de Caddy, o activa el https del servidor en el archivo .env. Está explicado en el README, en el apartado de la llamada.'),
       ],
       actions: [{ label: 'Entendido', primary: true }],
     });

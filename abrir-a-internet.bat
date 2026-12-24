@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul
-title Hoguera - abrir a internet con Tailscale Funnel
+title CRITICAL EXPERIENCE - abrir a internet con Tailscale Funnel
 cd /d "%~dp0"
 
-rem Puerto de Hoguera: el de .env (PORT=...) o 3000
+rem Puerto del tablero: el de .env (PORT=...) o 3000
 set "PORT=3000"
 if exist .env for /f "tokens=1,* delims==" %%a in ('findstr /b /c:"PORT=" .env') do set "PORT=%%b"
 
@@ -20,17 +20,17 @@ if not defined TS (
 )
 
 echo.
-echo  Comprobando que Hoguera esta encendida en el puerto %PORT%...
+echo  Comprobando que CRITICAL EXPERIENCE esta en marcha en el puerto %PORT%...
 powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 4 http://localhost:%PORT%/ | Out-Null; exit 0 } catch { exit 1 }"
 if errorlevel 1 (
   echo.
-  echo  Hoguera no responde en http://localhost:%PORT%
+  echo  CRITICAL EXPERIENCE no responde en http://localhost:%PORT%
   echo  Abre iniciar.bat ^(o reinicia el servicio^) y vuelve a ejecutar este archivo.
   echo.
   pause
   exit /b 1
 )
-echo  Hoguera responde.
+echo  CRITICAL EXPERIENCE responde.
 echo.
 echo  Lo que Tailscale ya tenia publicado en este equipo:
 echo  ---------------------------------------------------------------

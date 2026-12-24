@@ -153,7 +153,7 @@ export class Store {
 
   async importSnapshot(id, json) {
     const state = json?.state ?? json;
-    if (!state || !Array.isArray(state.scenes)) throw new Error('El archivo no es una sesión de Hoguera');
+    if (!state || !Array.isArray(state.scenes)) throw new Error('El archivo no es una sesión guardada de este tablero');
     fs.mkdirSync(this.snapshotsDir(id), { recursive: true });
     const createdAt = Date.now();
     const meta = { id: `${createdAt}-import`, label: `Importada: ${String(json?.meta?.label || state.name || 'sesión').slice(0, 100)}`, auto: false, createdAt };

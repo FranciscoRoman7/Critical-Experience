@@ -163,7 +163,7 @@ async function showJoin(errorText, knownInfo) {
   box.hidden = false;
   $('#app').hidden = true;
   if (!info) {
-    fill(box, h('div.join-card', h('h1.brand-mark', 'Hoguera'), h('p', 'Esta mesa no existe o el servidor no responde. Revisa el enlace que te han pasado.'), h('a.btn', { href: '/' }, 'Ir al inicio')));
+    fill(box, h('div.join-card', h('h1.brand-mark', 'CRITICAL EXPERIENCE'), h('p', 'Esta mesa no existe o el servidor no responde. Revisa el enlace que te han pasado.'), h('a.btn', { href: '/' }, 'Ir al inicio')));
     return;
   }
   const nameInput = h('input.input', { name: 'name', autocomplete: 'nickname', required: true, maxlength: 30, value: localStorage.getItem('hoguera:name') || '' });
@@ -189,7 +189,7 @@ async function showJoin(errorText, knownInfo) {
       }
     },
   },
-  h('a.join-kicker', { href: '/' }, 'Hoguera'),
+  h('a.join-kicker', { href: '/' }, 'CRITICAL EXPERIENCE'),
   h('h1', info.name),
   info.user
     ? h('p.join-who', 'Entras como ', h('strong', info.user.name), '. Escribe la contraseña de la mesa solo esta vez: después la tendrás en tu lista de campañas.')
@@ -247,7 +247,7 @@ function connect(token) {
     updateTurnMarker();
     app.emit('init');
     if (state.showing) app.emit('showing', state.showing);
-    document.title = `${state.name} · Hoguera`;
+    document.title = `${state.name} – CRITICAL EXPERIENCE`;
   });
 
   socket.on('patch', (patch) => {
@@ -258,7 +258,7 @@ function connect(token) {
     if ('audio' in patch) app.audio.apply(patch.audio.channels);
     if ('settings' in patch) { app.board.applyFogOpacity(); app.board.refreshInteractivity(); }
     if ('initiative' in patch) updateTurnMarker();
-    if ('name' in patch) document.title = `${patch.name} · Hoguera`;
+    if ('name' in patch) document.title = `${patch.name} – CRITICAL EXPERIENCE`;
     for (const key of Object.keys(patch)) app.emit(key, patch[key]);
   });
 

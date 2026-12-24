@@ -1,4 +1,4 @@
-/* Hoguera — noche de piedra, texto de pergamino, ámbar para actuar y tinta secreta violeta
+/* CRITICAL EXPERIENCE — noche de piedra, texto de pergamino, ámbar para actuar y tinta secreta violeta
    para todo lo que solo ve el DM. */
 
 @font-face { font-family: 'Alegreya Sans'; font-weight: 400; font-display: swap; src: url('/fonts/alegreya-sans/alegreya-sans-latin-400-normal.woff2') format('woff2'); }
@@ -7,6 +7,7 @@
 @font-face { font-family: 'Alegreya'; font-weight: 400; font-display: swap; src: url('/fonts/alegreya/alegreya-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Alegreya'; font-weight: 400; font-style: italic; font-display: swap; src: url('/fonts/alegreya/alegreya-latin-400-italic.woff2') format('woff2'); }
 @font-face { font-family: 'Alegreya'; font-weight: 700; font-display: swap; src: url('/fonts/alegreya/alegreya-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Alegreya'; font-weight: 800; font-display: swap; src: url('/fonts/alegreya/alegreya-latin-800-normal.woff2') format('woff2'); }
 
 :root {
   --night: #1c2230;
@@ -129,8 +130,9 @@ body.table { overflow: hidden; }
   background: radial-gradient(ellipse at 50% 110%, rgba(244, 176, 74, 0.14), transparent 55%), var(--night); }
 .join-card { width: min(420px, 100%); display: flex; flex-direction: column; gap: 16px; }
 .join-card h1 { font: 400 40px/1.1 var(--serif); margin: 0 0 8px; }
-.join-kicker { margin: 0; font: italic 400 18px var(--serif); color: var(--ember); }
-.brand-mark { font: italic 700 18px var(--serif); color: var(--ember); text-decoration: none; }
+/* Marca: CRITICAL EXPERIENCE en versalitas grabadas, ámbar */
+.join-kicker { margin: 0; font: 800 13px var(--serif); letter-spacing: 0.16em; color: var(--ember); }
+.brand-mark { font: 800 14.5px/1 var(--serif); letter-spacing: 0.14em; color: var(--ember); text-decoration: none; white-space: nowrap; }
 a.brand-mark:hover { color: #ffc261; }
 .join-kicker { text-decoration: none; }
 .join-who { margin: -4px 0 0; color: var(--parchment-dim); }

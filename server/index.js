@@ -1,4 +1,4 @@
-// Hoguera — tablero virtual autoalojado para partidas de rol.
+// CRITICAL EXPERIENCE (proyecto «hoguera») — tablero virtual autoalojado para partidas de rol.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -419,14 +419,14 @@ app.get('/api/c/:cid/export', requireDM, (req, res) => {
   const c = store.get(req.params.cid);
   const { auth: _a, owner: _o, members: _m, ...state } = c;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-  res.setHeader('Content-Disposition', `attachment; filename="hoguera-${c.id}-${stamp}.json"`);
+  res.setHeader('Content-Disposition', `attachment; filename="critical-experience-${c.id}-${stamp}.json"`);
   res.json({ meta: { label: c.name, exportedAt: Date.now() }, state });
 });
 
 app.get('/api/c/:cid/snapshots/:sid/download', requireDM, async (req, res) => {
   const snap = await store.readSnapshot(req.params.cid, req.params.sid);
   if (!snap) return res.status(404).end();
-  res.setHeader('Content-Disposition', `attachment; filename="hoguera-${req.params.sid}.json"`);
+  res.setHeader('Content-Disposition', `attachment; filename="critical-experience-${req.params.sid}.json"`);
   res.json(snap);
 });
 
@@ -459,7 +459,7 @@ function loadEnvFile(file) {
 // ---------- Arranque y cierre ordenado ----------
 server.listen(PORT, HOST, () => {
   console.log('');
-  console.log('  Hoguera está encendida');
+  console.log('  CRITICAL EXPERIENCE está en marcha');
   console.log(`  · Dirección:   ${useHttps ? 'https' : 'http'}://localhost:${PORT}`);
   if (publicUrl()) console.log(`  · Para tus jugadores: ${publicUrl()}`);
   console.log(`  · Datos en:    ${DATA_DIR}`);

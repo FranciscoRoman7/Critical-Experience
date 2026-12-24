@@ -4,7 +4,8 @@ body.lobby { min-height: 100vh; background: radial-gradient(ellipse 70% 55% at 1
 /* Sin sesión: a la izquierda quién eres, a la derecha qué haces */
 .lobby-split { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(320px, 430px); gap: 8vw; align-items: center; max-width: 1120px; margin: 0 auto; padding: 8vh 32px; }
 .lobby-split .left { display: flex; flex-direction: column; gap: 48px; }
-.hero h1 { font: italic 700 clamp(64px, 11vw, 132px)/0.9 var(--serif); color: var(--ember); margin: 0 0 18px; letter-spacing: -0.015em; }
+.hero h1 { font: 800 clamp(44px, 6.6vw, 88px)/0.92 var(--serif); color: var(--ember); margin: 0 0 22px; letter-spacing: 0.03em; display: flex; flex-direction: column; }
+.hero h1 span:last-child { letter-spacing: 0.005em; }
 .hero p { font: 400 23px/1.4 var(--serif); margin: 0; max-width: 24ch; color: var(--parchment); }
 
 .auth-card { display: flex; flex-direction: column; gap: 16px; padding: 28px; border-radius: 18px; background: var(--stone); border: 1px solid var(--line); box-shadow: var(--shadow-float); }
@@ -24,7 +25,7 @@ body.lobby { min-height: 100vh; background: radial-gradient(ellipse 70% 55% at 1
 
 /* Con sesión: barra arriba, tus campañas como protagonistas */
 .dash-bar { display: flex; align-items: center; gap: 12px; padding: 14px 32px; border-bottom: 1px solid rgba(62, 72, 98, 0.7); }
-.dash-bar .brand-mark { font-size: 24px; text-decoration: none; }
+.dash-bar .brand-mark { font-size: 19px; text-decoration: none; }
 .user-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; border: 1px solid var(--line); background: var(--stone); cursor: pointer; font-weight: 500; }
 .user-chip:hover { border-color: var(--ember); }
 .dash { max-width: 1120px; margin: 0 auto; padding: 44px 32px 80px; display: flex; flex-direction: column; gap: 28px; }

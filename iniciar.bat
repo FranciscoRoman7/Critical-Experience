@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Hoguera
+title CRITICAL EXPERIENCE
 cd /d "%~dp0"
 
 where node >nul 2>nul

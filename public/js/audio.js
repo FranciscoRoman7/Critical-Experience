@@ -31,7 +31,7 @@ const YT_ERRORS = {
   100: 'Ese vídeo de YouTube ya no existe o es privado.',
   101: 'Su autor no permite reproducir ese vídeo fuera de YouTube. Prueba con otro.',
   150: 'Su autor no permite reproducir ese vídeo fuera de YouTube. Prueba con otro.',
-  153: 'YouTube no ha recibido el origen de la página: revisa que Hoguera esté actualizada.',
+  153: 'YouTube no ha recibido el origen de la página: revisa que el tablero esté actualizado.',
 };
 
 export class AudioEngine {

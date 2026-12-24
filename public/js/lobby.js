@@ -45,7 +45,7 @@ function joinBox(compact = false) {
 
 // ---------- Pantallas sin sesión ----------
 function hero(sub) {
-  return h('header.hero', h('h1', 'Hoguera'), h('p', sub));
+  return h('header.hero', h('h1.wordmark', { 'aria-label': 'CRITICAL EXPERIENCE' }, h('span', 'CRITICAL'), h('span', 'EXPERIENCE')), h('p', sub));
 }
 
 function field(label, attrs, hint) {
@@ -67,7 +67,7 @@ function setupScreen() {
   },
   h('h2', 'Prepara tu servidor'),
   h('p.lead', 'Crea tu cuenta de administrador. Las campañas que ya existan pasarán a ser tuyas.'),
-  field('Contraseña de administrador', { name: 'adminPassword', type: 'password', required: true, autocomplete: 'off' }, 'Sale en la ventana de Hoguera al arrancar y en data\\admin-password.txt. Solo se pide esta vez.'),
+  field('Contraseña de administrador', { name: 'adminPassword', type: 'password', required: true, autocomplete: 'off' }, 'Sale en la ventana del servidor al arrancar y en data\\admin-password.txt. Solo se pide esta vez.'),
   h('div.two', field('Usuario', { name: 'username', required: true, autocomplete: 'username', placeholder: 'fran' }), field('Nombre en la mesa', { name: 'name', autocomplete: 'nickname', placeholder: 'Fran' })),
   field('Contraseña de tu cuenta', { name: 'password', type: 'password', required: true, minlength: 6, autocomplete: 'new-password' }),
   err,
@@ -115,7 +115,7 @@ async function dashboard(state) {
   const user = state.user;
   const grid = h('div.campaign-grid', h('p.muted', 'Cargando tus campañas…'));
   const head = h('header.dash-bar',
-    h('a.brand-mark', { href: '/' }, 'Hoguera'),
+    h('a.brand-mark', { href: '/' }, 'CRITICAL EXPERIENCE'),
     h('div.spacer'),
     h('button.user-chip', { onclick: () => accountDialog(state), title: 'Tu cuenta' }, h('span.avatar.small', { style: { '--c': '#f4b04a' } }, initials(user.name)), user.name),
     h('button.btn.small.ghost', { onclick: async () => { await api('POST', '/api/logout'); boot(); } }, icon('log-out', 14), 'Salir'));
@@ -217,7 +217,7 @@ async function boot() {
     if (next) { location.href = next; return; }
     dashboard(state);
   } catch {
-    fill(root, h('main.lobby-split', hero('No se puede conectar con el servidor. Comprueba que Hoguera está encendida.')));
+    fill(root, h('main.lobby-split', hero('No se puede conectar con el servidor. Comprueba que está encendido.')));
   }
 }
 
