@@ -2,6 +2,7 @@
 import { io } from '/socket.io/socket.io.esm.min.js';
 import { $, h, toast, uid, contextMenu, promptBox, fill } from './util.js';
 import { diceBackdrop, spinnerDie } from './ui/flair.js';
+import { watchUpdates } from './ui/update.js';
 import { Board } from './board/board.js';
 import { attachTools } from './board/tools.js';
 import { AudioEngine } from './audio.js';
@@ -231,11 +232,17 @@ function connect(token) {
   socket.on('disconnect', () => document.body.classList.add('offline'));
   socket.on('connect', () => { document.body.classList.remove('offline'); syncClock(); });
 
-  socket.on('init', ({ me, state }) => {
+  socket.on('init', ({ me, state, build }) => {
+    // Si el servidor se ha reiniciado con una versión nueva, la página se recarga sola para ir a juego.
+    if (app.build && build && build !== app.build) { location.reload(); return; }
+    app.build = build;
     app.me = me;
     app.s = state;
     if (!app.s.audioDm) app.s.audioDm = { playlists: { music: [], ambience: [] }, sfx: [] };
     document.body.classList.toggle('is-dm', me.role === 'dm');
+    if (me.role === 'dm' && !app.updates) {
+      app.updates = watchUpdates({ canManage: () => fetch('/api/me').then((r) => r.json()).then((d) => !!d.user?.admin).catch(() => false) });
+    }
     $('#join').hidden = true;
     $('#app').hidden = false;
     if (!shellBuilt) {

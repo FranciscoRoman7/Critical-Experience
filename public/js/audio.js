@@ -52,6 +52,7 @@ export class AudioEngine {
   }
 
   unlock() {
+    if (this.unlocked) return; // solo la primera vez: avisar de nuevo repintaría paneles sin motivo
     this.unlocked = true;
     for (const n of CHANNELS) this.sync(n, true);
     this.app.emit('audio:unlocked');

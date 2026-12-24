@@ -841,3 +841,10 @@ body.preview-player #board-wrap::before { content: 'Vista de jugador'; position:
 .panel-head .undock[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .float-win.flash { animation: none; } }
 .float-head:focus-visible { outline: 2px solid var(--ember); outline-offset: -2px; }
+
+/* Aviso de actualización del servidor */
+.update-banner { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 48; display: flex; align-items: center; gap: 10px; max-width: min(720px, 94vw);
+  padding: 7px 8px 7px 14px; border-radius: 999px; background: var(--stone); border: 1px solid var(--ember); color: var(--parchment); box-shadow: var(--shadow-float); font-size: 14px; animation: modal-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.update-banner[hidden] { display: none; }
+.update-banner > .ico:first-child { color: var(--ember); }
+body.lobby .update-banner { top: 74px; }

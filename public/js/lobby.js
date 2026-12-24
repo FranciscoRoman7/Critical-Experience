@@ -2,6 +2,7 @@
 import { h, icon, fill, modal, toast, fileUrl } from './util.js';
 import { diceBackdrop, d20Roller, spinnerDie } from './ui/flair.js';
 import { dieSvg } from './ui/dice-icons.js';
+import { watchUpdates } from './ui/update.js';
 
 const root = document.getElementById('root');
 document.body.prepend(diceBackdrop());
@@ -208,8 +209,10 @@ function greeting(name) {
   return `${hello}, ${name}`;
 }
 
+let updates = null;
 async function dashboard(state) {
   const user = state.user;
+  if (user.admin && !updates) updates = watchUpdates({ canManage: async () => true });
   const grid = h('div.campaign-grid', { 'aria-busy': 'true' }, [0, 1, 2].map(() => h('div.card-skeleton')));
   const sub = h('p.dash-sub', '¿Qué mesa abrimos hoy?');
   const head = h('header.dash-bar',

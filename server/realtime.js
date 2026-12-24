@@ -22,7 +22,7 @@ export function colorFor(name) {
   return PLAYER_COLORS[h % PLAYER_COLORS.length];
 }
 
-export function attachRealtime(io, store) {
+export function attachRealtime(io, store, { build = null } = {}) {
   const roomAll = (cid) => `c:${cid}`;
   const roomDM = (cid) => `c:${cid}:dm`;
   const roomPl = (cid) => `c:${cid}:pl`;
@@ -133,7 +133,7 @@ export function attachRealtime(io, store) {
 
     const c0 = C();
     c0.players[name] = { color: socket.data.color, role, lastSeen: Date.now() };
-    socket.emit('init', { me: { name, role, color: socket.data.color }, state: viewFor(c0, role, name), serverTime: Date.now() });
+    socket.emit('init', { me: { name, role, color: socket.data.color }, state: viewFor(c0, role, name), serverTime: Date.now(), build });
     io.to(roomAll(cid)).emit('presence', presence(cid));
     socket.emit('call:roster', roster(cid));
 

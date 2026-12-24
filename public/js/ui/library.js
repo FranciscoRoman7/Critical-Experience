@@ -1,5 +1,5 @@
 // Biblioteca de la campaña (solo DM): mapas, fichas, audio y PDF subidos a tu servidor.
-import { h, icon, toast, fileUrl, fmtSize, promptBox, confirmBox, contextMenu, uid, fill, modal, normalize } from '../util.js';
+import { h, icon, toast, fileUrl, fmtSize, promptBox, confirmBox, contextMenu, uid, fill, modal, normalize, safeRender } from '../util.js';
 import { cellBox, snapCenter } from '../board/grid.js';
 
 export function uploadFiles(app, files, folder = '') {
@@ -455,10 +455,11 @@ export function createLibraryPanel(app) {
   let dirty = false;
   let timer = null;
   const render = () => { if (!app.isDM) return; dirty = false; renderControls(); renderList(); };
+  const safe = safeRender(el, render);
   const later = () => {
     if (el.hidden) { dirty = true; return; }
     clearTimeout(timer);
-    timer = setTimeout(render, 150);
+    timer = setTimeout(safe, 150);
   };
   app.on('init', () => { render(); wireBoardDrop(app); });
   for (const ev of ['assets', 'audioDm', 'handouts', 'scenes', 'items']) app.on(ev, later);

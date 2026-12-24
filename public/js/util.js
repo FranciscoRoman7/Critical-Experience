@@ -255,3 +255,19 @@ export function searchPicker({ items, placeholder = 'Buscar…', onPick, emptyTe
   });
   return h('div.picker', input, list);
 }
+
+// Repintar un panel mientras alguien tiene pulsado un botón suyo se come el clic
+// (el botón desaparece entre pulsar y soltar). Esto espera a que se suelte.
+export function safeRender(el, fn) {
+  let pressed = false;
+  let pending = false;
+  el.addEventListener('pointerdown', () => { pressed = true; }, true);
+  const release = () => {
+    if (!pressed) return;
+    pressed = false;
+    if (pending) { pending = false; setTimeout(fn, 0); }
+  };
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+  return () => { if (pressed) { pending = true; return; } fn(); };
+}

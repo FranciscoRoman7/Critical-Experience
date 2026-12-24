@@ -1,6 +1,6 @@
 // Música, ambiente y efectos: el DM controla, todos escuchan sincronizados.
 // Dos vistas para el DM: «En juego» (lo que suena) y «Biblioteca» (todas las pistas: archivos y YouTube).
-import { h, icon, fmtTime, fmtSize, debounce, fill, normalize, searchPicker, toast, promptBox, confirmBox, contextMenu, fileUrl } from '../util.js';
+import { h, icon, fmtTime, fmtSize, debounce, fill, normalize, searchPicker, toast, promptBox, confirmBox, contextMenu, fileUrl, safeRender } from '../util.js';
 import { uploadFiles } from './library.js';
 
 const CHANNEL_LABEL = { music: 'Música', ambience: 'Ambiente' };
@@ -118,7 +118,7 @@ export function createMusicPanel(app) {
     return h('div.channel-card.local',
       h('div.channel-head', h('h3', 'Tu volumen'), h('span.now', 'Solo en este dispositivo')),
       row('master', 'General'), row('music', 'Música'), row('ambience', 'Ambiente'), row('sfx', 'Efectos'),
-      !app.audio.unlocked ? h('button.btn.primary.small', { onclick: () => { app.audio.unlock(); render(); } }, icon('volume-2', 15), 'Activar sonido') : null);
+      !app.audio.unlocked ? h('button.btn.primary.small.unlock-btn', { onclick: () => app.audio.unlock() }, icon('volume-2', 15), 'Activar sonido') : null);
   }
 
   function playerNowPlaying() {
@@ -273,7 +273,7 @@ export function createMusicPanel(app) {
   setInterval(() => { if (!el.hidden) timers.forEach((t) => t()); }, 500);
   // Al repintar se conserva el foco y el cursor del campo en el que escribes;
   // mientras arrastras un deslizador no se repinta para no cortarte el gesto.
-  const rerender = () => {
+  const rerender = safeRender(el, () => {
     const a = document.activeElement;
     const inside = el.contains(a);
     if (inside && (a.type === 'range' || a.closest('.picker'))) return;
@@ -285,12 +285,14 @@ export function createMusicPanel(app) {
     if (!again) return;
     again.focus({ preventScroll: true });
     try { again.setSelectionRange(...caret); } catch { /* type=url no admite selección */ }
-  };
+  });
   app.on('init', render);
   app.on('audio', rerender);
   app.on('audioDm', rerender);
   app.on('assets', rerender);
-  app.on('audio:unlocked', rerender);
+  // Al activarse el sonido (con el primer clic en la página) solo sobra el botón «Activar sonido»;
+  // repintar todo el panel en ese momento hacía que ese primer clic se perdiera.
+  app.on('audio:unlocked', () => el.querySelectorAll('.unlock-btn').forEach((b) => b.remove()));
 
   return { id: 'music', label: 'Música y sonido', icon: 'music', el, onShow: render };
 }
