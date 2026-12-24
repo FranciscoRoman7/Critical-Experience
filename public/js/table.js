@@ -1,6 +1,7 @@
 // Punto de entrada de la mesa: entrada con contraseña, conexión en tiempo real y orquestación.
 import { io } from '/socket.io/socket.io.esm.min.js';
 import { $, h, toast, uid, contextMenu, promptBox, fill } from './util.js';
+import { diceBackdrop, spinnerDie } from './ui/flair.js';
 import { Board } from './board/board.js';
 import { attachTools } from './board/tools.js';
 import { AudioEngine } from './audio.js';
@@ -162,8 +163,10 @@ async function showJoin(errorText, knownInfo) {
   const box = $('#join');
   box.hidden = false;
   $('#app').hidden = true;
+  // Los dados de fondo viven dentro de la pantalla de entrada y se van con ella.
+  const backdrop = box.querySelector('.dice-backdrop') || diceBackdrop(12);
   if (!info) {
-    fill(box, h('div.join-card', h('h1.brand-mark', 'CRITICAL EXPERIENCE'), h('p', 'Esta mesa no existe o el servidor no responde. Revisa el enlace que te han pasado.'), h('a.btn', { href: '/' }, 'Ir al inicio')));
+    fill(box, backdrop, h('div.join-card', h('h1.brand-mark', 'CRITICAL EXPERIENCE'), h('p', 'Esta mesa no existe o el servidor no responde. Revisa el enlace que te han pasado.'), h('a.btn', { href: '/' }, 'Ir al inicio')));
     return;
   }
   const nameInput = h('input.input', { name: 'name', autocomplete: 'nickname', required: true, maxlength: 30, value: localStorage.getItem('hoguera:name') || '' });
@@ -174,6 +177,7 @@ async function showJoin(errorText, knownInfo) {
     onsubmit: async (e) => {
       e.preventDefault();
       submit.disabled = true;
+      fill(submit, spinnerDie(18), 'Entrando…');
       err.textContent = '';
       try {
         const res = await fetch(`/api/c/${encodeURIComponent(cid)}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nameInput.value, password: passInput.value }) });
@@ -186,10 +190,15 @@ async function showJoin(errorText, knownInfo) {
       } catch (ex) {
         err.textContent = ex.message;
         submit.disabled = false;
+        fill(submit, 'Sentarse a la mesa');
+        form.classList.remove('shake');
+        void form.offsetWidth;
+        form.classList.add('shake');
       }
     },
   },
   h('a.join-kicker', { href: '/' }, 'CRITICAL EXPERIENCE'),
+  h('p.join-tagline', '¡No la pifies!'),
   h('h1', info.name),
   info.user
     ? h('p.join-who', 'Entras como ', h('strong', info.user.name), '. Escribe la contraseña de la mesa solo esta vez: después la tendrás en tu lista de campañas.')
@@ -201,7 +210,7 @@ async function showJoin(errorText, knownInfo) {
     ? h('a.small-link', { href: '/' }, 'Volver a tus campañas')
     : h('p.join-alt', '¿Tienes cuenta? ', h('a', { href: `/?next=${encodeURIComponent(location.pathname)}` }, 'Inicia sesión'), ' y la mesa quedará guardada en tu lista.'));
   if (info.user) nameInput.required = false;
-  fill(box, form);
+  fill(box, backdrop, form);
   setTimeout(() => (info.user || nameInput.value ? passInput : nameInput).focus(), 50);
 }
 

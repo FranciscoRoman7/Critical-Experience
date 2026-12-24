@@ -128,8 +128,10 @@ input[type='checkbox'] { accent-color: var(--ember); width: 16px; height: 16px; 
 body.table { overflow: hidden; }
 #join { min-height: 100vh; display: grid; place-items: center; padding: 24px;
   background: radial-gradient(ellipse at 50% 110%, rgba(244, 176, 74, 0.14), transparent 55%), var(--night); }
-.join-card { width: min(420px, 100%); display: flex; flex-direction: column; gap: 16px; }
-.join-card h1 { font: 400 40px/1.1 var(--serif); margin: 0 0 8px; }
+.join-card { width: min(440px, 100%); display: flex; flex-direction: column; gap: 16px; padding: 28px 30px 30px; border-radius: 20px;
+  background: linear-gradient(180deg, rgba(54, 64, 90, 0.55), rgba(36, 43, 58, 0.94) 38%), var(--stone);
+  border: 1px solid rgba(98, 112, 148, 0.55); box-shadow: 0 30px 60px -20px rgba(4, 6, 12, 0.7), inset 0 1px 0 rgba(233, 223, 200, 0.06); }
+.join-card h1 { font: 400 40px/1.1 var(--serif); margin: 0 0 4px; }
 /* Marca: CRITICAL EXPERIENCE en versalitas grabadas, ámbar */
 .join-kicker { margin: 0; font: 800 13px var(--serif); letter-spacing: 0.16em; color: var(--ember); }
 .brand-mark { font: 800 14.5px/1 var(--serif); letter-spacing: 0.14em; color: var(--ember); text-decoration: none; white-space: nowrap; }
@@ -716,3 +718,89 @@ body.preview-player #board-wrap::before { content: 'Vista de jugador'; position:
 .repeat-seg > button svg { flex: none; }
 .repeat-note { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--parchment-dim); }
 .yt-frame.locked iframe { pointer-events: none; }
+
+/* ---------- Detalles con vida fuera del tablero ---------- */
+/* Dados flotando al fondo */
+.dice-backdrop { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.float-die { position: absolute; left: var(--x); top: 0; color: rgba(233, 223, 200, 0.07); animation: drift var(--dur) linear var(--delay) infinite;
+  translate: calc(var(--px, 0) * -34px * var(--depth)) calc(var(--py, 0) * -24px * var(--depth)); transition: translate 0.6s ease-out; }
+.float-die.warm { color: rgba(244, 176, 74, 0.11); }
+.float-die .die-outline, .float-die .die-inner { stroke-width: 0.9; }
+@keyframes drift {
+  from { transform: translateY(110vh) rotate(0deg); }
+  to { transform: translateY(-20vh) rotate(calc(var(--spin) * 300deg)); }
+}
+
+/* El d20 de la portada */
+.d20-roller { position: relative; width: 112px; height: 112px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+.d20-roller:focus-visible { outline: 2px solid var(--ember); outline-offset: 4px; }
+.d20-art { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 12px 18px rgba(4, 6, 12, 0.6)); transition: filter 0.4s; }
+.d20-face { fill: hsl(222 22% calc(16% + var(--light) * 26%)); stroke: rgba(244, 176, 74, 0.55); stroke-width: 0.8; stroke-linejoin: round; }
+.d20-front { fill: hsl(222 20% 38%); stroke: var(--ember); stroke-width: 1.1; stroke-linejoin: round; }
+.d20-rim { fill: none; stroke: var(--ember); stroke-width: 1.6; stroke-linejoin: round; }
+.d20-num { fill: var(--parchment); font: 800 21px var(--serif); }
+.d20-roller:hover .d20-art { filter: drop-shadow(0 12px 18px rgba(4, 6, 12, 0.6)) drop-shadow(0 0 14px rgba(244, 176, 74, 0.35)); }
+.d20-roller.rolling .d20-art { animation: tumble 0.82s cubic-bezier(0.25, 0.7, 0.35, 1); }
+.d20-roller.landed .d20-art { animation: settle 0.38s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes tumble {
+  0% { transform: rotate(0) scale(1); }
+  25% { transform: translate(-6px, -16px) rotate(-150deg) scale(0.88); }
+  55% { transform: translate(4px, -4px) rotate(-310deg) scale(1.04); }
+  80% { transform: rotate(-372deg) scale(0.97); }
+  100% { transform: rotate(-360deg) scale(1); }
+}
+@keyframes settle { 0% { transform: scale(0.92); } 100% { transform: scale(1); } }
+.d20-roller.crit .d20-front { fill: var(--ember); }
+.d20-roller.crit .d20-num { fill: var(--ember-ink); }
+.d20-roller.crit .d20-art { filter: drop-shadow(0 0 18px rgba(244, 176, 74, 0.75)) drop-shadow(0 12px 18px rgba(4, 6, 12, 0.6)); }
+.d20-roller.fumble .d20-front { fill: #6e2a2f; stroke: var(--blood); }
+.d20-roller.fumble .d20-rim, .d20-roller.fumble .d20-face { stroke: rgba(224, 100, 100, 0.7); }
+.d20-roller.fumble .d20-art { animation: settle 0.38s, wobble 0.5s 0.1s; }
+.d20-sparks { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.d20-sparks i { position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--ember); opacity: 0; box-shadow: 0 0 8px var(--ember); }
+.d20-roller.crit .d20-sparks i { animation: spark 0.9s cubic-bezier(0.1, 0.7, 0.3, 1) forwards; }
+@keyframes spark {
+  0% { opacity: 1; transform: rotate(var(--a)) translateX(10px) scale(1); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--r)) scale(0.3); }
+}
+
+/* Sacudida de pifia (formularios con error, lema con un 1) */
+.shake { animation: wobble 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+@keyframes wobble {
+  15%, 85% { transform: translateX(-2px); }
+  30%, 70% { transform: translateX(5px); }
+  45% { transform: translateX(-7px); }
+  58% { transform: translateX(7px); }
+}
+
+/* Cambio de contenido al pasar de una pestaña a otra */
+.swap { animation: swap-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes swap-in { from { opacity: 0; transform: translateX(10px); } }
+
+/* Contraseña con botón para verla */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap .input { width: 100%; padding-right: 40px; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--parchment-dim); cursor: pointer; }
+.pw-eye:hover { color: var(--parchment); background: var(--stone-2); }
+
+/* d20 girando en botones ocupados */
+.spin-die { animation: spin-die 0.9s linear infinite; margin-right: 2px; }
+@keyframes spin-die { to { transform: rotate(360deg); } }
+.btn:disabled .spin-die { opacity: 1; }
+
+/* Ventanas: aparecen con un pequeño impulso, con el fondo desenfocado */
+.overlay { backdrop-filter: blur(3px); animation: overlay-in 0.18s ease-out; }
+.modal { animation: modal-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@keyframes overlay-in { from { opacity: 0; } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+
+/* Pantalla para sentarse a una mesa */
+.join-card { position: relative; z-index: 1; animation: modal-in 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.join-tagline { margin: -10px 0 0; font: italic 400 17px var(--serif); color: var(--parchment-dim); }
+
+@media (prefers-reduced-motion: reduce) {
+  .float-die, .d20-art, .d20-sparks i, .shake, .swap, .spin-die, .overlay, .modal, .join-card,
+  .campaign-card, .new-tile, .card-skeleton { animation: none !important; }
+  .campaign-card { transform: none !important; }
+  .float-die { transform: translateY(calc(var(--x) * 0.8)); }
+}
