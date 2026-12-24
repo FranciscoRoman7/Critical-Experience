@@ -1,6 +1,7 @@
 // Estructura de la mesa: barra superior, herramientas, inspector, visor de documentos y barra lateral.
 import { $, h, icon, toast, fileUrl, md, fill } from '../util.js';
 import { createChatPanel } from './chat.js';
+import { createDicePanel } from './dice.js';
 import { createScenesPanel } from './scenes.js';
 import { createLibraryPanel } from './library.js';
 import { createMusicPanel } from './music.js';
@@ -200,6 +201,7 @@ function buildSidebar(app) {
   const panelHost = h('div.panel-host');
   const panels = [
     createChatPanel(app),
+    createDicePanel(app),
     createMusicPanel(app),
     createHandoutsPanel(app),
     createInitiativePanel(app),

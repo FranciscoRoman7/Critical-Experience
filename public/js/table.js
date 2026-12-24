@@ -369,7 +369,10 @@ function connect(token) {
 
   socket.on('audio:sfx', (sfx) => app.audio.playSfx(sfx));
   socket.on('chat', (msg) => { app.s.chat.push(msg); if (app.s.chat.length > 300) app.s.chat.shift(); app.emit('chat', msg); });
-  socket.on('chat:cleared', () => { app.s.chat = []; app.emit('chat:cleared'); });
+  socket.on('chat:cleared', ({ scope = 'all' } = {}) => {
+    app.s.chat = scope === 'all' ? [] : app.s.chat.filter((m) => (scope === 'rolls' ? m.kind !== 'roll' : m.kind === 'roll'));
+    app.emit('chat:cleared', scope);
+  });
   socket.on('toast', ({ type, text }) => toast(text, type));
   socket.on('reload', () => { toast('El DM ha restaurado una sesión guardada. Recargando…', 'info'); setTimeout(() => location.reload(), 900); });
 }

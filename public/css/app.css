@@ -333,7 +333,10 @@ body.preview-player #board-wrap::before { content: 'Vista de jugador'; position:
 .panel h4 { font: 500 13px var(--sans); color: var(--parchment-dim); margin: 10px 0 4px; }
 
 /* Chat: avatar a la izquierda, mensajes seguidos agrupados, tiradas como protagonistas */
-.chat-panel { padding-bottom: 12px; }
+.chat-panel, .dice-panel { padding-bottom: 12px; }
+.dice-panel .dice-tray { padding-top: 14px; }
+.priv-toggle { flex: none; align-self: flex-end; height: 38px; width: 38px; }
+.priv-toggle.on { color: var(--secret); background: var(--secret-wash); box-shadow: inset 0 0 0 1px rgba(169, 139, 240, 0.5); }
 .chat-list { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
 .msg-row { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; }
 .msg-row.grouped { margin-top: -8px; }

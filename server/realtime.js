@@ -543,10 +543,12 @@ export function attachRealtime(io, store) {
 
     on('dice:roll', {}, (c, { expr, private: priv }) => doRoll(c, str(expr, 200), priv));
 
-    on('chat:clear', { dm: true }, (c) => {
-      c.chat = [];
+    // Vaciar: todo, solo las tiradas ('rolls') o solo los mensajes ('messages').
+    on('chat:clear', { dm: true }, (c, { scope } = {}) => {
+      const which = scope === 'rolls' || scope === 'messages' ? scope : 'all';
+      c.chat = which === 'all' ? [] : c.chat.filter((m) => (which === 'rolls' ? m.kind !== 'roll' : m.kind === 'roll'));
       store.touch(cid);
-      io.to(roomAll(cid)).emit('chat:cleared');
+      io.to(roomAll(cid)).emit('chat:cleared', { scope: which });
     });
 
     // ---------- Ajustes ----------
