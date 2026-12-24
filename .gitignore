@@ -3,3 +3,6 @@ data/
 copias/
 .env
 certs/
+
+# Guía privada de instalación (solo en el servidor)
+LEEME-privado.md
