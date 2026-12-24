@@ -120,7 +120,8 @@ export class AudioEngine {
             this.setLocal({ dockLeft: left });
             this.dock.querySelectorAll('.yt-corner').forEach((b) => fill(b, icon(left ? 'chevron-right' : 'chevron-left', 15)));
           } }, icon(this.local.dockLeft ? 'chevron-right' : 'chevron-left', 15))),
-        h('div.yt-frame', host));
+        // Solo el DM controla la música: para los jugadores el reproductor se ve pero no se toca.
+        h(`div.yt-frame${this.app.isDM ? '' : '.locked'}`, host));
       this.dockEl().append(c.slot);
       c.ytVideo = videoId;
       c.ytReady = false;

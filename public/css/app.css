@@ -665,3 +665,9 @@ body.preview-player #board-wrap::before { content: 'Vista de jugador'; position:
 .folder-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .folder-chips .chip { font-size: 13.5px; padding: 4px 11px; }
 @media (max-width: 720px) { .detail-grid { grid-template-columns: 1fr; } }
+
+/* Modo de repetición de cada canal */
+.repeat-seg > button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 12.5px; padding: 5px 4px; white-space: nowrap; }
+.repeat-seg > button svg { flex: none; }
+.repeat-note { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--parchment-dim); }
+.yt-frame.locked iframe { pointer-events: none; }

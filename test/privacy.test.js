@@ -260,3 +260,90 @@ test('biblioteca: mover en bloque y borrar limpia lo que usaba el archivo', asyn
   dm.s.close();
   pl.s.close();
 });
+
+test('archivos, música y documentos: solo el DM los gestiona', async () => {
+  const { data: created } = await post('/api/campaigns', { adminPassword: 'admin-test', name: 'Permisos', playerPassword: 'jugar', dmPassword: 'dirigir' });
+  const cid = created.id;
+  const dmTok = (await post(`/api/c/${cid}/join`, { name: 'Fran', password: 'dirigir' })).data.token;
+  const plTok = (await post(`/api/c/${cid}/join`, { name: 'Ana', password: 'jugar' })).data.token;
+  const dm = await connect(dmTok);
+  const pl = await connect(plTok);
+  const ask = (sock, ev, payload) => new Promise((r) => sock.s.emit(ev, payload, r));
+  const yt = (await ask(dm, 'asset:youtube', { url: 'https://youtu.be/AAAAAAAAAAA', name: 'Tormenta' })).asset;
+
+  // Subir archivos: la jugadora recibe 403.
+  const form = new FormData();
+  form.append('files', new Blob([Buffer.from('ID3')], { type: 'audio/mpeg' }), 'colada.mp3');
+  const up = await fetch(`${BASE}/api/c/${cid}/assets`, { method: 'POST', headers: { Authorization: `Bearer ${plTok}` }, body: form });
+  assert.equal(up.status, 403);
+
+  const attempts = [
+    ['asset:youtube', { url: 'https://youtu.be/BBBBBBBBBBB', name: 'Colada' }],
+    ['asset:update', { id: yt.id, patch: { name: 'Cambiado' } }],
+    ['asset:move', { ids: [yt.id], folder: 'Mía' }],
+    ['asset:delete', { ids: [yt.id] }],
+    ['audio:playlist', { channel: 'music', ids: [yt.id] }],
+    ['audio:sfxlist', { ids: [] }],
+    ['audio:set', { channel: 'music', patch: { trackId: yt.id } }],
+    ['audio:next', { channel: 'music' }],
+    ['audio:sfx', { assetId: yt.id }],
+    ['handout:create', { kind: 'text', title: 'Nota', text: 'x' }],
+  ];
+  for (const [ev, payload] of attempts) {
+    const res = await ask(pl, ev, payload);
+    assert.equal(res?.ok, false, ev);
+    assert.match(res.error, /Solo el DM/, ev);
+  }
+  await wait(100);
+  // Nada cambió: el DM no recibió ningún cambio después de añadir su pista.
+  const patches = dm.received.filter((r) => r.ev === 'patch').map((r) => r.data);
+  const assets = patches.filter((d) => d.assets).at(-1).assets;
+  assert.deepEqual(assets.map((x) => [x.name, x.folder || '']), [['Tormenta', '']]);
+  assert.ok(patches.every((d) => !d.audio && !d.handouts && !d.audioDm));
+  assert.equal(patches.length, 1);
+  dm.s.close();
+  pl.s.close();
+});
+
+test('música: sin repetir, repetir lista y repetir pista', async () => {
+  const { data: created } = await post('/api/campaigns', { adminPassword: 'admin-test', name: 'Bucles', playerPassword: 'jugar', dmPassword: 'dirigir' });
+  const cid = created.id;
+  const dm = await connect((await post(`/api/c/${cid}/join`, { name: 'Fran', password: 'dirigir' })).data.token);
+  const ask = (ev, payload) => new Promise((r) => dm.s.emit(ev, payload, r));
+  const A = (await ask('asset:youtube', { url: 'https://youtu.be/AAAAAAAAAAA', name: 'A' })).asset;
+  const B = (await ask('asset:youtube', { url: 'https://youtu.be/BBBBBBBBBBB', name: 'B' })).asset;
+  const music = () => dm.received.filter((r) => r.ev === 'patch' && r.data.audio).at(-1).data.audio.channels.music;
+
+  // Valores por defecto: la música repite la lista, el ambiente repite la pista.
+  assert.equal(dm.init.state.audio.channels.music.repeat, 'all');
+  assert.equal(dm.init.state.audio.channels.ambience.repeat, 'one');
+  assert.equal(dm.init.state.audio.channels.ambience.loop, true);
+
+  dm.s.emit('audio:playlist', { channel: 'music', ids: [A.id, B.id] });
+  dm.s.emit('audio:set', { channel: 'music', patch: { trackId: B.id } });
+  await wait(100);
+  // Repetir lista: al acabar la última vuelve a la primera.
+  dm.s.emit('audio:next', { channel: 'music', fromTrackId: B.id, auto: true });
+  await wait(100);
+  assert.deepEqual([music().trackId, music().playing], [A.id, true]);
+
+  // Sin repetir: al acabar la última se para.
+  dm.s.emit('audio:set', { channel: 'music', patch: { repeat: 'off', trackId: B.id } });
+  await wait(100);
+  assert.deepEqual([music().repeat, music().loop], ['off', false]);
+  dm.s.emit('audio:next', { channel: 'music', fromTrackId: B.id, auto: true });
+  await wait(100);
+  assert.deepEqual([music().trackId, music().playing], [B.id, false]);
+
+  // Repetir pista, y el formato antiguo (loop) sigue funcionando.
+  dm.s.emit('audio:set', { channel: 'music', patch: { repeat: 'one' } });
+  await wait(80);
+  assert.deepEqual([music().repeat, music().loop], ['one', true]);
+  dm.s.emit('audio:set', { channel: 'music', patch: { loop: false } });
+  await wait(80);
+  assert.equal(music().repeat, 'off');
+  dm.s.emit('audio:set', { channel: 'music', patch: { repeat: 'nada' } });
+  await wait(80);
+  assert.equal(music().repeat, 'off');
+  dm.s.close();
+});

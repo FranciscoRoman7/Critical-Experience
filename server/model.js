@@ -37,8 +37,11 @@ export function defaultScene(name = 'Escena nueva') {
   };
 }
 
-export function defaultChannel() {
-  return { trackId: null, file: null, videoId: null, name: null, playing: false, position: 0, updatedAt: Date.now(), volume: 0.8, loop: true };
+// Modos al terminar una pista: 'off' pasa a la siguiente y se para al final de la lista,
+// 'all' vuelve a empezar la lista, 'one' repite la misma pista. `loop` se mantiene por compatibilidad.
+export const REPEAT_MODES = ['off', 'all', 'one'];
+export function defaultChannel(repeat = 'all') {
+  return { trackId: null, file: null, videoId: null, name: null, playing: false, position: 0, updatedAt: Date.now(), volume: 0.8, repeat, loop: repeat === 'one' };
 }
 
 // Saca el identificador de vídeo de cualquier enlace habitual de YouTube (o lo acepta tal cual).
@@ -84,7 +87,7 @@ export function defaultCampaign({ name, playerHash, dmHash, owner = null }) {
     scenes: [scene],
     assets: [],
     audio: {
-      channels: { music: defaultChannel(), ambience: defaultChannel() },
+      channels: { music: defaultChannel('all'), ambience: defaultChannel('one') },
       playlists: { music: [], ambience: [] },
       sfx: [],
     },

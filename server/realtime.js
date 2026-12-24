@@ -6,7 +6,7 @@ import { verifyToken } from './auth.js';
 import { rollDice } from './dice.js';
 import {
   uid, num, str, color, bool, AUDIO_CHANNELS,
-  defaultScene, parseYouTubeId, sanitizeGrid, sanitizeNewItem, sanitizeItemPatch, sanitizeFogShape,
+  defaultScene, parseYouTubeId, REPEAT_MODES, sanitizeGrid, sanitizeNewItem, sanitizeItemPatch, sanitizeFogShape,
   sanitizeNarrative, sanitizeInitiative, sanitizeHandout,
 } from './model.js';
 import {
@@ -393,7 +393,11 @@ export function attachRealtime(io, store) {
       if ('position' in patch) position = num(patch.position, 0, 0, 1e6);
       if ('playing' in patch) ch.playing = bool(patch.playing) && !!(ch.file || ch.videoId);
       if ('volume' in patch) ch.volume = num(patch.volume, 0.8, 0, 1);
-      if ('loop' in patch) ch.loop = bool(patch.loop);
+      if ('loop' in patch && !('repeat' in patch)) patch.repeat = bool(patch.loop) ? 'one' : 'off';
+      if ('repeat' in patch && REPEAT_MODES.includes(patch.repeat)) {
+        ch.repeat = patch.repeat;
+        ch.loop = ch.repeat === 'one';
+      }
       if (patch.stop) { ch.playing = false; position = 0; }
       ch.position = position;
       ch.updatedAt = Date.now();
@@ -409,7 +413,8 @@ export function attachRealtime(io, store) {
       if (!list.length) return;
       const idx = list.indexOf(ch.trackId);
       let next = idx + (dir < 0 ? -1 : 1);
-      if (auto && next >= list.length) {
+      // Al acabar la lista: con «Repetir lista» vuelve a la primera; si no, se para.
+      if (auto && next >= list.length && ch.repeat !== 'all') {
         ch.playing = false; ch.position = 0; ch.updatedAt = Date.now();
       } else {
         next = (next + list.length) % list.length;

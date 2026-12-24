@@ -6,6 +6,12 @@ import { uploadFiles } from './library.js';
 const CHANNEL_LABEL = { music: 'Música', ambience: 'Ambiente' };
 const isTrack = (a) => a.type === 'audio' || a.type === 'youtube';
 const hasTrack = (st) => !!(st?.file || st?.videoId);
+const repeatOf = (st) => st?.repeat || (st?.loop ? 'one' : 'off');
+const REPEAT = [
+  { id: 'off', label: 'Sin repetir', icon: 'list-end', hint: 'Al acabar cada pista pasa a la siguiente y se para al final de la lista' },
+  { id: 'all', label: 'Repetir lista', icon: 'repeat', hint: 'Al acabar la lista vuelve a empezar por la primera' },
+  { id: 'one', label: 'Repetir pista', icon: 'repeat-1', hint: 'La misma pista suena en bucle hasta que la cambies' },
+];
 const byName = (x, y) => x.name.localeCompare(y.name, 'es');
 
 export function createMusicPanel(app) {
@@ -70,9 +76,16 @@ export function createMusicPanel(app) {
         } }, icon(st.playing ? 'pause' : 'play', 20)),
         h('button.icon-btn', { title: 'Parar', 'aria-label': 'Parar', onclick: () => set({ stop: true }) }, icon('square', 16)),
         h('button.icon-btn', { title: 'Siguiente', 'aria-label': 'Siguiente', onclick: () => app.send('audio:next', { channel: name, dir: 1 }) }, icon('skip-forward', 17)),
-        h(`button.icon-btn${st.loop ? '.on' : ''}`, { title: st.loop ? 'Repite esta pista' : 'Al acabar pasa a la siguiente', 'aria-pressed': String(st.loop), onclick: () => set({ loop: !st.loop }) }, icon('repeat', 17)),
         h('label.vol', icon('volume-2', 15), h('input', { type: 'range', min: 0, max: 1, step: 0.02, value: st.volume, 'aria-label': `Volumen de ${CHANNEL_LABEL[name]} para todos`, oninput: (e) => sendVolume(name, Number(e.target.value)) }))),
       h('div.seek-row', seek, time),
+      h('div.seg.full.repeat-seg', { role: 'radiogroup', 'aria-label': `Al terminar una pista de ${CHANNEL_LABEL[name]}` }, REPEAT.map((m) => {
+        const on = repeatOf(st) === m.id;
+        return h(`button${on ? '.on' : ''}`, {
+          type: 'button', role: 'radio', 'aria-checked': String(on), title: m.hint,
+          // Se manda la posición real para que, al quitar el bucle, la pista siga donde suena.
+          onclick: () => { if (!on) set(hasTrack(st) ? { repeat: m.id, position: app.audio.expected(name) } : { repeat: m.id }); },
+        }, icon(m.icon, 14), m.label);
+      })),
       h('ol.playlist', list.map((id, i) => h(`li${id === st.trackId ? '.current' : ''}`,
         h('button.track', { onclick: () => set({ trackId: id }), title: 'Reproducir para todos' }, h('span.n', String(i + 1)), app.assetById(id)?.type === 'youtube' ? icon('square-play', 13) : null, h('span.track-name', assetName(id))),
         h('button.icon-btn', { title: 'Quitar de la lista', 'aria-label': 'Quitar de la lista', onclick: () => removeFrom(name, id) }, icon('x', 14))))),
@@ -111,7 +124,10 @@ export function createMusicPanel(app) {
   function playerNowPlaying() {
     return ['music', 'ambience'].map((name) => {
       const st = app.s.audio.channels[name];
-      return h(`div.channel-card${st.playing ? '.playing' : ''}`, h('div.channel-head', h('h3', CHANNEL_LABEL[name]), h('span.now', hasTrack(st) && st.playing ? st.name : 'En silencio')));
+      const mode = REPEAT.find((m) => m.id === repeatOf(st));
+      return h(`div.channel-card${st.playing ? '.playing' : ''}`,
+        h('div.channel-head', h('h3', CHANNEL_LABEL[name]), h('span.now', hasTrack(st) && st.playing ? st.name : 'En silencio')),
+        hasTrack(st) && st.playing && mode.id !== 'off' ? h('span.repeat-note', icon(mode.icon, 13), mode.label) : null);
     });
   }
 

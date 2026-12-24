@@ -182,6 +182,10 @@ export function migrate(c) {
     channels: { ...base.audio.channels, ...(c.audio?.channels || {}) },
     playlists: { ...base.audio.playlists, ...(c.audio?.playlists || {}) },
   };
+  for (const ch of Object.values(out.audio.channels)) {
+    if (!['off', 'all', 'one'].includes(ch.repeat)) ch.repeat = ch.loop ? 'one' : 'off';
+    ch.loop = ch.repeat === 'one';
+  }
   out.narrative = c.narrative && Array.isArray(c.narrative.sessions) ? c.narrative : base.narrative;
   out.initiative = c.initiative || base.initiative;
   if (!Array.isArray(out.scenes) || out.scenes.length === 0) out.scenes = base.scenes;
