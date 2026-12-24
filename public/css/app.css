@@ -351,22 +351,65 @@ body.preview-player #board-wrap::before { content: 'Vista de jugador'; position:
 .roll-detail { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .roll-notation { font-weight: 500; }
 .roll-label { color: var(--parchment-dim); font-weight: 400; }
-.roll-terms { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 13.5px; color: var(--parchment-dim); }
+.roll-terms { display: flex; flex-wrap: wrap; gap: 4px 5px; align-items: center; font-size: 14px; color: var(--parchment-dim); }
 .dice-faces { display: inline-flex; gap: 3px; margin-left: 2px; }
-.face { min-width: 22px; height: 22px; padding: 0 4px; border-radius: 6px; background: var(--stone-2); display: inline-grid; place-items: center; color: var(--parchment); font-size: 13px; }
-.face.dropped { opacity: 0.4; text-decoration: line-through; }
+.face { display: inline-grid; place-items: center; color: var(--parchment); line-height: 0; }
+.face .die-outline { fill: rgba(233, 223, 200, 0.07); }
+.face.dropped { opacity: 0.35; }
 .face.max { color: var(--ember); }
+.face.max .die-outline { fill: rgba(244, 176, 74, 0.16); }
 .face.min { color: var(--blood); }
+.face.min .die-outline { fill: rgba(224, 100, 100, 0.14); }
+.term .sign { margin: 0 2px; }
 .crit-note { font-size: 12.5px; color: var(--ember); }
 .msg.fumble .crit-note { color: var(--blood); }
 .msg.narration { border-left: 3px solid var(--ember); padding: 4px 0 4px 12px; background: linear-gradient(90deg, rgba(244, 176, 74, 0.07), transparent 70%); border-radius: 0 8px 8px 0; }
-.dice-bar { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
-.dice-row { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
-.die { flex: 1; min-width: 38px; padding: 7px 0; border-radius: 8px; border: 1px solid var(--line); background: var(--stone-2); cursor: pointer; font-weight: 700; font-size: 13.5px; }
-.die:hover { border-color: var(--ember); color: var(--ember); }
-.die.d20 { border-color: rgba(244, 176, 74, 0.6); color: var(--ember); }
-.mod { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--parchment-dim); }
-.mod .input { width: 58px; padding: 4px 6px; }
+/* Bandeja de dados */
+.die-shape { display: block; overflow: visible; }
+.die-outline { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.die-inner { fill: none; stroke: currentColor; stroke-width: 0.9; stroke-linejoin: round; opacity: 0.5; }
+.die-text { fill: currentColor; font-family: var(--sans); font-weight: 700; }
+.dice-tray { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.dice-picker { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.die-btn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0 4px; border-radius: 9px; border: 1px solid var(--line); background: var(--stone-2); color: var(--parchment); cursor: pointer; }
+.die-btn:hover { border-color: var(--ember); color: var(--ember); }
+.die-btn:focus-visible { outline: 2px solid var(--ember); outline-offset: 1px; }
+.die-btn.d20 { color: var(--ember); }
+.die-btn.in-pool { border-color: var(--ember); background: rgba(244, 176, 74, 0.12); color: var(--ember); }
+.die-label { font-size: 11px; color: var(--parchment-dim); }
+.die-count { position: absolute; top: -7px; right: -5px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--ember); color: var(--ember-ink); font: 700 11.5px/19px var(--sans); box-shadow: 0 0 0 2px var(--stone); }
+.dice-pool { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-height: 42px; padding: 5px 6px 5px 8px; border: 1px dashed var(--line); border-radius: 10px; }
+.dice-pool.spent .pool-chip { opacity: 0.7; }
+.pool-hint { font-size: 13px; color: var(--parchment-dim); }
+.pool-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 2px 2px 5px; border-radius: 999px; background: var(--stone-3); color: var(--parchment); font-weight: 700; font-size: 13.5px; }
+.pool-chip .die-shape { color: var(--ember); }
+.chip-x { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--parchment-dim); cursor: pointer; }
+.chip-x:hover { background: var(--stone-2); color: var(--parchment); }
+.mod-step { margin-left: auto; display: inline-flex; align-items: center; gap: 1px; }
+.mod-step .icon-btn { width: 26px; height: 26px; }
+.mod-label { font-size: 12.5px; color: var(--parchment-dim); margin-right: 3px; }
+.mod-value { min-width: 28px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.adv-seg > button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 13px; padding: 6px 4px; }
+.tray-row { display: flex; align-items: center; gap: 8px; }
+.tray-row .input { flex: 1; min-width: 0; padding: 6px 9px; font-size: 13.5px; }
+.tray-row .check { flex: none; font-size: 13px; }
+.roll-btn { width: 100%; justify-content: center; min-width: 0; }
+.roll-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tray-note { margin: -2px 0 0; font-size: 12.5px; color: var(--parchment-dim); text-align: center; }
+
+/* Ventaja / desventaja en el chat */
+.roll-mode { color: var(--ember); font-weight: 500; }
+.roll-pair { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.roll-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; row-gap: 3px; padding: 5px 9px 6px; border-radius: 9px; border: 1px solid var(--line); }
+.roll-line.chosen { border-color: rgba(244, 176, 74, 0.6); background: rgba(244, 176, 74, 0.1); }
+.roll-line.discarded { opacity: 0.5; }
+.line-tag { grid-column: 1 / -1; font-size: 11.5px; color: var(--parchment-dim); }
+.roll-line.chosen .line-tag { color: var(--ember); font-weight: 700; }
+.roll-line .roll-terms { min-width: 0; }
+.line-total { font: 700 20px/1 var(--serif); color: var(--parchment); }
+.roll-line.chosen .line-total { color: var(--ember); }
+.term { display: inline-flex; align-items: center; gap: 2px; }
+.face .die-text { font-weight: 800; }
 .chat-compose { display: flex; gap: 6px; align-items: flex-end; }
 .chat-input { resize: none; max-height: 140px; border-radius: 10px; }
 

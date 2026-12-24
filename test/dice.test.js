@@ -40,3 +40,29 @@ test('rango real de un d20', () => {
     assert.ok(t >= 1 && t <= 20);
   }
 });
+
+test('ventaja: dos tiradas completas y se queda la más alta', () => {
+  const r = rollDice('2d6+1d20+3 ventaja # Ataque', fixed([1, 2, 5, 6, 6, 18]));
+  assert.equal(r.mode, 'adv');
+  assert.equal(r.rolls.length, 2);
+  assert.deepEqual(r.rolls.map((x) => x.total), [1 + 2 + 5 + 3, 6 + 6 + 18 + 3]);
+  assert.equal(r.chosen, 1);
+  assert.equal(r.total, 33);
+  assert.equal(r.label, 'Ataque');
+  assert.equal(r.notation, '2d6+1d20+3');
+});
+
+test('desventaja: se queda la más baja; empate, la primera', () => {
+  const r = rollDice('1d20+5 desventaja', fixed([14, 3]));
+  assert.deepEqual([r.chosen, r.total, r.crit], [1, 8, null]);
+  const tie = rollDice('1d20 dis', fixed([9, 9]));
+  assert.deepEqual([tie.chosen, tie.total], [0, 9]);
+  const fumble = rollDice('d20 desv', fixed([1, 12]));
+  assert.equal(fumble.crit, 'min');
+});
+
+test('sin ventaja no hay segunda tirada', () => {
+  const r = rollDice('3d8', fixed([1, 2, 3]));
+  assert.equal(r.rolls, undefined);
+  assert.equal(r.total, 6);
+});
