@@ -203,18 +203,12 @@ function authScreen(state, initialMode = 'login') {
 }
 
 // ---------- Panel con sesión ----------
-function greeting(name) {
-  const hr = new Date().getHours();
-  const hello = hr >= 6 && hr < 13 ? 'Buenos días' : hr >= 13 && hr < 21 ? 'Buenas tardes' : 'Buenas noches';
-  return `${hello}, ${name}`;
-}
-
 let updates = null;
 async function dashboard(state) {
   const user = state.user;
   if (user.admin && !updates) updates = watchUpdates({ canManage: async () => true });
   const grid = h('div.campaign-grid', { 'aria-busy': 'true' }, [0, 1, 2].map(() => h('div.card-skeleton')));
-  const sub = h('p.dash-sub', '¿Qué mesa abrimos hoy?');
+  const sub = h('p.dash-sub');
   const head = h('header.dash-bar',
     h('a.brand', { href: '/', title: 'CRITICAL EXPERIENCE' }, dieSvg(20, null, { size: 24 }), h('span.brand-mark', 'CRITICAL EXPERIENCE')),
     h('span.brand-tagline', '¡No la pifies!'),
@@ -223,7 +217,7 @@ async function dashboard(state) {
     h('button.btn.small.ghost', { onclick: async () => { await api('POST', '/api/logout'); boot(); } }, icon('log-out', 14), 'Salir'));
 
   fill(root, head, h('main.dash',
-    h('section.dash-hero', h('h1', greeting(user.name)), sub),
+    h('section.dash-hero', h('h1', 'Campañas'), sub),
     grid,
     h('div.dash-lower', joinBox(true), user.admin ? serverSettings(state) : null)));
 
@@ -232,9 +226,13 @@ async function dashboard(state) {
     campaigns.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     grid.removeAttribute('aria-busy');
     const tiles = campaigns.map((c, i) => card(c, i, i === 0 && campaigns.length > 1));
+    const directs = campaigns.filter((c) => c.role === 'dm').length;
+    sub.textContent = campaigns.length
+      ? [directs ? `${directs} que diriges` : '', campaigns.length - directs ? `${campaigns.length - directs} en las que juegas` : ''].filter(Boolean).join(' y ')
+      : '';
     if (user.canCreate) tiles.push(newTile(tiles.length, !campaigns.length));
     if (!campaigns.length) {
-      sub.textContent = user.canCreate ? 'Tu primera campaña te espera.' : 'Cuando entres en una mesa con tu cuenta, aparecerá aquí.';
+      sub.textContent = user.canCreate ? 'Todavía no tienes campañas.' : 'Cuando entres en una mesa con tu cuenta, aparecerá aquí.';
       if (!user.canCreate) tiles.push(h('div.empty-card', dieSvg(20, null, { size: 44 }), h('p.empty-title', 'Todavía no tienes campañas'), h('p.muted', 'Pide el enlace de la mesa a quien dirige la partida.')));
     }
     fill(grid, ...tiles);

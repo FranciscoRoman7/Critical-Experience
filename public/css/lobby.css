@@ -73,6 +73,7 @@ body.lobby {
 .dash { max-width: 1160px; margin: 0 auto; padding: 46px 32px 90px; display: flex; flex-direction: column; gap: 30px; }
 .dash-hero h1 { font: 400 clamp(34px, 4vw, 48px)/1.05 var(--serif); margin: 0; }
 .dash-sub { margin: 8px 0 0; font: italic 400 21px var(--serif); color: var(--parchment-dim); }
+.dash-sub:empty { display: none; }
 
 /* Campañas: cartas repartidas sobre la mesa */
 .campaign-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 22px; perspective: 1200px; }
